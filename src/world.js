@@ -340,12 +340,16 @@ export function buildWorld(game) {
   bulkhead(Gs.x0 - 0.22, FY + 2.6, 8.0, -1, 0);
   bulkhead(3, FY + 2.35, C.z1 + 0.2, 0, 1);
   lamp(-14, FY + 2.3, 4.3, { intensity: 9, dist: 11, color: 0xffe2b0 }); lamp(-14, FY + 2.3, 9.6, { intensity: 9, dist: 11, color: 0xffe2b0 });
-  lamp(13, FY + 2.5, 9, { intensity: 12, dist: 12, color: 0xfff0d0 });
+  lamp(12.5, FY + 2.5, 9, { intensity: 7, dist: 12, color: 0xfff0d0 });
   lamp(-2.6, FY + 2.3, -13.6, { intensity: 6, dist: 12, color: 0xffd9a0 }); lamp(2.0, FY + 2.3, -13.6, { intensity: 6, dist: 12, color: 0xffd9a0 });
   W.consoleGlow = lamp(-1, FY + 1.15, dz + 0.75, { intensity: 1.6, dist: 4, color: 0x7dffb0 });
 
+  // daylight spilling in through doors and windows: a soft fill per room, following the sky
+  W.fills = [[12.5, 1.6, 9, 6, 5], [-12.4, 1.6, 6.5, 8, 6], [-12.4, 1.6, 3, 6, 3], [0, 1.7, -15.6, 8, 6], [3, 1.5, -12, 5, 2.5]].map(([x, y, z, d, k]) => {
+    const l = new THREE.PointLight(0xffffff, 0, d, 1.6); l.position.set(x, y, z); l.userData.k = k; scene.add(l); return l; });
   W.update = (dt) => {
     for (const f of W.updates.slice()) f(dt);
+    for (const l of W.fills) { l.color.copy(game.sky.hemi.color); l.intensity = l.userData.k * game.sky.hemi.intensity * 2.2; }
     let moving = 0, nearest = 1e9;
     for (const D of W.dishes) {
       const dA = angDiff(D.tAz, D.az), dE = D.tEl - D.el;

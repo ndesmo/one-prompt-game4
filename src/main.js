@@ -465,7 +465,14 @@ class Game {
       this.render(dt);
     }
     this.frames++; this.fpsT += dt;
-    if (this.fpsT >= 1) { this.fps = this.frames / this.fpsT; document.getElementById('fps').textContent = this.fps.toFixed(0) + ' fps'; this.frames = 0; this.fpsT = 0; }
+    if (this.fpsT >= 1) { this.fps = this.frames / this.fpsT; document.getElementById('fps').textContent = this.fps.toFixed(0) + ' fps'; this.frames = 0; this.fpsT = 0;
+      // Hold the frame rate: if a whole second ran slow, render fewer pixels (never below 55 %).
+      this.fpsN = (this.fpsN || 0) + 1;
+      if (!this.manual && this.fpsN > 2 && this.fps < 50 && document.hasFocus()) {
+        const base = Math.min(window.devicePixelRatio || 1, 1.5), cur = this.renderer.getPixelRatio();
+        if (cur > base * 0.56) { const pr = Math.max(base * 0.55, cur * (this.fps < 35 ? 0.75 : 0.87)); this.renderer.setPixelRatio(pr); this.composer.setPixelRatio(pr); this.resize(); this.fpsN = 1; }
+      }
+    }
   }
 }
 

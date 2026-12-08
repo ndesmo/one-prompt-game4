@@ -70,7 +70,7 @@ up. The seventh is frozen staring at one spot in the sky.
 
 ### What happened (what the player pieces together)
 
-Nine nights ago the array caught a signal: the station's own first-light broadcast, a five-note
+Nine nights ago the array caught a signal: the station's own first-light broadcast, a four-note
 call sign sent thirty-one years ago by its founder, coming back from one point in the sky, once
 each dusk, a little later each night. The crew worked out there would be exactly nine passes.
 On the eighth night the generator's fuel relay burned out and the station went dark. With the
@@ -110,7 +110,7 @@ when the power comes on, dusk when the array turns, first stars for the pass.
 
 ### How it ends
 
-The five-note call comes back, and after it five more notes that nobody sent. The handheld radio
+The four-note call comes back, and after it four more notes that nobody sent. The handheld radio
 on the desk comes alive: the crew, at Kettle Ridge, saw the array move and ask who is there. The
 player steps outside under a full sky of stars mirrored in the water with all seven dishes
 pointing the same way; the camera lifts away, the title and credits follow.

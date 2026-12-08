@@ -263,7 +263,7 @@ if "shed" in WHAT:
     g.gpoly([(gx + 0.5, FY + 1.1, 7.75), (gx + 0.5, FY + 1.18, 8.2), (gx + 0.6, FY + 1.0, 8.45)], 0.035, "rubber", 6)
     # control panel on its stand, west side
     g.gbox(0.1, 0.78, 2.32, gx - 0.0, FY + 1.3, 8.75, "metal_grey", bevel=0.015)
-    g.gbox(0.02, 0.7, 2.24, gx - 0.052, FY + 1.3, 8.75, "metal_black")
+    g.gbox(0.02, 0.7, 2.24, gx - 0.052, FY + 1.3, 8.75, "plastic_cream")
     for zz in (7.75, 9.75):
         g.gbox(0.06, 0.92, 0.06, gx, FY + 0.46, zz, "metal_grey")
     g.gbox(0.03, 0.26, 0.26, gx - 0.065, FY + 1.36, 8.0, "steel_galv", bevel=0.01)      # relay socket surround

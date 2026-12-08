@@ -105,7 +105,7 @@ try {
   await path([[0, 60], [0, 30], [-9.6, 9.0]]);
   s = await info(); check(s.S.arrived, 'arrived at the compound');
   await shot('1-yard');
-  await readNote(-11.17, FY + 1.35, 8.05, 'note', 'tomas');
+  await readNote(-11.137, FY + 1.42, 8.0, 'note', 'tomas');
   await use(-11.25, FY + 1.1, 9.0, 'open');
   await step(40);
   await path([[-12.4, 9.0], [-13.0, 4.7]], { run: false });

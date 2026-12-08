@@ -159,14 +159,15 @@ float bedH(vec2 p){
     vec4 nz = texture2D(tNoise, p*0.07);
     vec4 nz2 = texture2D(tNoise, p*0.9);
     vec2 warp = (nz.xy-0.5)*0.9;
-    vec2 v = voro(p*0.62 + warp);
+    vec2 v = vec2(1.0, 0.5);
+    if (dist < 95.0) v = voro(p*0.62 + warp);
     float far = smoothstep(90.0, 30.0, dist);
     gRidge = smoothstep(0.075, 0.0, v.x) * far;
     float ridgeSoft = smoothstep(0.30, 0.0, v.x) * far;
-    vec3 plate = mix(vec3(0.74,0.72,0.69), vec3(0.86,0.84,0.80), v.y);
+    vec3 plate = mix(vec3(0.72,0.67,0.60), vec3(0.84,0.79,0.72), v.y);
     plate *= 0.90 + nz2.z*0.22;
     plate = mix(plate, vec3(0.62,0.57,0.50), smoothstep(0.55,0.9,nz.z)*0.35);
-    vec3 salt = mix(plate, vec3(0.97,0.96,0.94), gRidge*0.9 + ridgeSoft*0.18);
+    vec3 salt = mix(plate, vec3(0.96,0.93,0.88), gRidge*0.9 + ridgeSoft*0.18);
     // fine crystalline sparkle up close
     salt *= 0.94 + nz2.w*0.12*smoothstep(12.0, 2.0, dist);
     // water presence and a damp, darker shoreline band

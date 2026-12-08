@@ -23,9 +23,9 @@ export const G = {
 
 // Keyframes by sun elevation in degrees. Colours are linear, pre-tonemap.
 const KEYS = [
-  { e: 10, zen: [0.05, 0.14, 0.40], hs: [1.0, 0.70, 0.36], hf: [0.34, 0.42, 0.60], sun: [1.0, 0.78, 0.52], si: 2.6, amb: 0.75, st: 0 },
-  { e: 5, zen: [0.045, 0.12, 0.36], hs: [1.0, 0.56, 0.22], hf: [0.34, 0.36, 0.54], sun: [1.0, 0.64, 0.34], si: 2.4, amb: 0.68, st: 0 },
-  { e: 1, zen: [0.04, 0.09, 0.30], hs: [1.0, 0.40, 0.12], hf: [0.30, 0.27, 0.46], sun: [1.0, 0.44, 0.18], si: 1.6, amb: 0.55, st: 0.03 },
+  { e: 10, zen: [0.05, 0.14, 0.40], hs: [1.0, 0.70, 0.36], hf: [0.34, 0.42, 0.60], sun: [1.0, 0.70, 0.42], si: 3.6, amb: 0.75, st: 0 },
+  { e: 5, zen: [0.045, 0.12, 0.36], hs: [1.0, 0.56, 0.22], hf: [0.34, 0.36, 0.54], sun: [1.0, 0.56, 0.26], si: 3.4, amb: 0.68, st: 0 },
+  { e: 1, zen: [0.04, 0.09, 0.30], hs: [1.0, 0.40, 0.12], hf: [0.30, 0.27, 0.46], sun: [1.0, 0.42, 0.16], si: 2.2, amb: 0.55, st: 0.03 },
   { e: -3, zen: [0.028, 0.055, 0.22], hs: [0.95, 0.30, 0.11], hf: [0.18, 0.16, 0.36], sun: [1.0, 0.45, 0.25], si: 0.42, amb: 0.40, st: 0.3 },
   { e: -7, zen: [0.018, 0.034, 0.14], hs: [0.55, 0.2, 0.16], hf: [0.08, 0.09, 0.22], sun: [0.6, 0.4, 0.5], si: 0.16, amb: 0.26, st: 0.75 },
   { e: -13, zen: [0.006, 0.011, 0.045], hs: [0.16, 0.085, 0.15], hf: [0.022, 0.03, 0.08], sun: [0.4, 0.45, 0.7], si: 0.1, amb: 0.16, st: 1 },
@@ -186,7 +186,7 @@ export class Sky {
     this.lightDir = new THREE.Vector3(SUN_H.x * lc, ls, SUN_H.z * lc).normalize();
     this.sun.color.setRGB(p.sun[0], p.sun[1], p.sun[2]);
     this.sun.intensity = p.si;
-    this.hemi.color.setRGB(p.zen[0] * 1.6 + p.hf[0] * 0.9, p.zen[1] * 1.6 + p.hf[1] * 0.9, p.zen[2] * 1.6 + p.hf[2] * 0.9);
+    this.hemi.color.setRGB(p.zen[0] * 1.0 + p.hf[0] * 0.7 + p.hs[0] * 0.5, p.zen[1] * 1.0 + p.hf[1] * 0.7 + p.hs[1] * 0.5, p.zen[2] * 1.0 + p.hf[2] * 0.7 + p.hs[2] * 0.5);
     this.hemi.groundColor.setRGB(p.hs[0] * 0.5 + p.hf[0] * 0.35, p.hs[1] * 0.5 + p.hf[1] * 0.35, p.hs[2] * 0.5 + p.hf[2] * 0.35);
     this.hemi.intensity = 0.18 * p.amb + 0.06;
     this.fog.color.setRGB(p.hf[0], p.hf[1], p.hf[2]);

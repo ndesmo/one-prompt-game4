@@ -59,7 +59,8 @@ vec4 triS(sampler2D t, vec3 p, vec3 w, float s){ return texture2D(t, p.zy*s)*w.x
   roughnessFactor = clamp(roughnessFactor + gWear*${f2(rough)}, 0.05, 1.0);`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
   { float a = clamp(vAO, 0.0, 1.0);
-    reflectedLight.indirectDiffuse *= a*a; reflectedLight.indirectSpecular *= a*a;
+    float ia = a*a + 0.24*sqrt(a)*(1.0-a) + 0.035;
+    reflectedLight.indirectDiffuse *= ia; reflectedLight.indirectSpecular *= a*a;
     float dk = mix(1.0, smoothstep(0.0, 0.5, a), 0.45);
     reflectedLight.directDiffuse *= dk; reflectedLight.directSpecular *= dk; }`);
   };
