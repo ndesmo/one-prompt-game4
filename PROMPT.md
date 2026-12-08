@@ -57,9 +57,21 @@ you can reach.
      from 1 to 5 and take that place on the shortlist. Do not choose in your head; left to
      yourself you pick the same favourites every time. Record the command and its result.
 
-  Settings and genres the owner has ruled out for this game: {{EXCLUSIONS}}.
-- **The owner's idea for this game.** {{IDEA}}
-- **Questions before you start.** {{QUESTIONS}}
+  Settings and genres the owner has ruled out for this game: anything close in genre or setting to a game already made (a 2D tide puzzle by a lighthouse; a snowboarding run down a mountain at night, carrying a lantern to a village; an arcade floatplane mail run over a sea of rock stacks; an arcade hover racer in a storm-lit canyon).
+- **The owner's idea for this game.** The owner has one, given here in their own words:
+
+  > A first-person mystery on foot. You arrive alone at one striking, abandoned place and work out what happened there by exploring, reading the surroundings and solving a few puzzles built into the place itself. Slow and atmospheric, no combat, no vehicles. The setting is yours to choose.
+
+  This outranks the preference for a familiar genre and the procedure above, but not the
+  rule that the game must be your own: if the idea names an existing game, make your own
+  game of that kind. Where it is specific, build that, and skip the steps of the procedure it has already
+  decided. Where it is loose or half-formed, run the procedure inside it: list the different
+  games it could become, score them, and draw among the best five. Start `DESIGN.md` by
+  quoting the idea and saying which parts you took as decided and which you had to fill in.
+  Never drop part of it silently; if part of it cannot be done at quality, say so in
+  `DESIGN.md` and in the owner issue, and say what you did instead.
+- **Questions before you start.** Ask none. Decide for yourself and record your reasons
+  in `DESIGN.md`; the owner will tell you what they think once there is something to play.
 - It must load from a static site with no account, server or payment, and run at a steady
   frame rate on an ordinary laptop. Keyboard and mouse first; touch if the design allows.
 - If you support touch, design it for thumbs on a phone and check it at a phone-sized screen
@@ -74,7 +86,7 @@ any repository settings or call any admin API. If something like that does block
 issue saying exactly what is needed and carry on with other work.
 
 - **Deploys.** Every push to `main` runs `.github/workflows/deploy.yml` and publishes to
-  https://{{OWNER}}.github.io/{{REPO}}/. If `package.json` has a `build` script the site is
+  https://ndesmo.github.io/one-prompt-game4/. If `package.json` has a `build` script the site is
   `dist/`; otherwise it is the repository root. The site lives under a sub-path, so use
   relative asset URLs (with Vite, `base: './'`). You may edit the workflow, for example to run
   your playthrough before deploying. After a push, look at `gh run list` once the deploy has
