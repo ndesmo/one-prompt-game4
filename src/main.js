@@ -207,6 +207,9 @@ class Game {
   }
   bindInput() {
     const title = document.getElementById('title');
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches) {
+      this.touch = true; document.body.classList.add('touch');
+    }
     title.addEventListener('click', () => this.start());
     title.addEventListener('touchend', (e) => { e.preventDefault(); this.touch = true; document.body.classList.add('touch'); document.getElementById('go').textContent = 'Tap to begin'; this.start(); });
     document.getElementById('again').addEventListener('click', () => location.replace(location.pathname));
@@ -253,7 +256,7 @@ class Game {
           stickEl.style.display = 'block'; stickEl.style.left = t.clientX + 'px'; stickEl.style.top = t.clientY + 'px'; nub.style.transform = '';
         } else if (!this.lookTouch) {
           this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t0: performance.now(), moved: 0 };
-          const it = this.pick(t.clientX, t.clientY);
+          const it = this.pick(t.clientX, t.clientY) || this.target;
           if (it && it.holdable) { this.holding = it; it.use && it.use(); }
         }
       }
@@ -281,7 +284,7 @@ class Game {
           if (this.holding) { this.holding = null; continue; }
           if (L.moved < 14 && performance.now() - L.t0 < 450) {
             if (this.dial) { this.dial = null; continue; }
-            const it = this.pick(L.sx, L.sy);
+            const it = this.pick(L.sx, L.sy) || this.target;
             if (it) this.use(it);
           }
         }
@@ -403,7 +406,10 @@ class Game {
     this.world.update(DT);
 
     // what the crosshair is on
-    if (!this.touch && !overlay && !S.ended && this.started) {
+    if (this.touch && !overlay && !S.ended && this.started) {
+      this.target = this.dial ? null : this.pick();   // what the centre dot is on: shown as a prompt, used by a tap that misses
+      if (this.holding && this.holding.hold) this.holding.hold(DT);
+    } else if (!overlay && !S.ended && this.started) {
       this.target = this.dial ? null : this.pick();
       if (this.holding && this.useHeld && this.target === this.holding && this.holding.hold) this.holding.hold(DT);
       else if (!this.useHeld) this.holding = null;
@@ -429,7 +435,7 @@ class Game {
     cam.updateMatrixWorld();
     this.sky.follow(cam.position);
     this.ui.tick(dtReal);
-    this.ui.prompt(this.target && !this.ui.open ? this.target.label() : null, this.target && this.target.holdable ? 'hold E' : 'E');
+    this.ui.prompt(this.target && !this.ui.open ? this.target.label() : null, this.touch ? (this.target && this.target.holdable ? 'hold' : 'tap') : this.target && this.target.holdable ? 'hold E' : 'E');
     this.ui.dialHint(this.dial ? (this.touch ? `drag to turn the ${this.dial.hint} · tap to let go` : `A / D or mouse to turn the ${this.dial.hint} · E to let go`) : null);
     this.screenT -= dtReal;
     if (this.screenT <= 0) { this.screenT = 0.066; drawScreens(this.world, this); }
@@ -478,4 +484,4 @@ class Game {
 
 const go = document.getElementById('go');
 go.textContent = 'Loading…';
-loadAssets().then(() => { go.textContent = 'Click to begin'; window.__game = new Game(); }).catch((e) => { go.textContent = 'Could not load: ' + e.message; console.error(e); });
+loadAssets().then(() => { window.__game = new Game(); go.textContent = window.__game.touch ? 'Tap to begin' : 'Click to begin'; }).catch((e) => { go.textContent = 'Could not load: ' + e.message; console.error(e); });
