@@ -166,7 +166,7 @@ export function buildWorld(game) {
     g.fillStyle = '#2b6b3c'; g.font = '26px "Segoe Print", cursive'; g.fillText('9 is the 14th. No relay by the 13th → Kettle Ridge.', 40, 460);
     g.fillStyle = '#1c2a66'; g.fillText('geometry closes after 9.  — Wen', 40, 520);
   })), -14.3, FY + 1.55, Q.z0 + 0.09, 0);
-  interact(wb, { label: () => 'Read the whiteboard', use: () => game.read('whiteboard') });
+  interact(wb, { label: () => 'Read the whiteboard', use: () => game.read('whiteboard'), range: 4.2 });
   const logbook = box(0.34, 0.05, 0.46, M.red, -13.5, FY + 0.82, 3.25); logbook.rotation.y = 0.3;
   interact(logbook, { label: () => 'Read the station log', use: () => game.read('logbook') });
   const tnote = plane(0.3, 0.4, label('DRIVER —', { w: 256, h: 340, bg: '#f1ead2', fg: '#2a2620', font: '40px "Segoe Print", cursive' }), Q.x1 + 0.08, FY + 1.35, 8.05, Math.PI / 2);
@@ -283,8 +283,8 @@ export function buildWorld(game) {
   const chart = plane(0.5, 1.5, label('1420.4 !!!', { w: 170, h: 512, bg: '#e9e6dc', fg: '#b3261a', font: '26px "Segoe Print", cursive' }), C.x1 - 0.08, FY + 1.4, -13.2, -Math.PI / 2);
   interact(chart, { label: () => 'Look at the strip chart', use: () => game.read('chart') });
   // chairs and racks
-  box(0.5, 0.5, 0.5, M.cloth, -2.2, FY + 0.25, dz + 1.7); box(0.5, 0.5, 0.5, M.cloth, 0.3, FY + 0.25, dz + 1.9);
-  collide(-2.45, -1.95, dz + 1.45, dz + 1.95); collide(0.05, 0.55, dz + 1.65, dz + 2.15);
+  box(0.5, 0.5, 0.5, M.cloth, -3.4, FY + 0.25, dz + 2.9); box(0.5, 0.5, 0.5, M.cloth, -0.9, FY + 0.25, dz + 3.2);
+  collide(-3.65, -3.15, dz + 2.65, dz + 3.15); collide(-1.15, -0.65, dz + 2.95, dz + 3.45);
   for (let i = 0; i < 3; i++) { box(0.6, 2.0, 0.7, M.dark, C.x0 + 0.5, FY + 1.0, -12.0 - i * 0.75); }
   collide(C.x0, C.x0 + 0.82, -13.9, -11.6);
 
@@ -319,24 +319,24 @@ export function buildWorld(game) {
   walk(5.5, 7.1, -31, -8); walk(-0.8, 7.1, -32.6, -31); walk(-0.8, 0.8, -80.5, -32.6);
 
   // ---------- dishes ----------
-  const dishGeo = (() => { const pts = []; const f = 4.2; for (let i = 0; i <= 14; i++) { const r = (i / 14) * 6; pts.push(new THREE.Vector2(r, (r * r) / (4 * f))); } const g = new THREE.LatheGeometry(pts, 40); g.rotateX(-Math.PI / 2); return g; })();
+  const dishGeo = (() => { const pts = []; const f = 5.2; for (let i = 0; i <= 14; i++) { const r = (i / 14) * 7.5; pts.push(new THREE.Vector2(r, (r * r) / (4 * f))); } const g = new THREE.LatheGeometry(pts, 40); g.rotateX(-Math.PI / 2); return g; })();
   const dishMat = new THREE.MeshStandardMaterial({ color: 0xe9e7e0, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
   for (let i = 0; i < 7; i++) {
     const [x, z] = dishPos(i);
     const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
     const padM = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 9), M.concrete); padM.position.y = -0.05; padM.receiveShadow = true; g.add(padM);
     floor(x - 4.5, x + 4.5, z - 4.5, z + 4.5, 0.2, 'salt');
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 7.2, 20), M.white); ped.position.y = 3.8; ped.castShadow = true; ped.receiveShadow = true; g.add(ped);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 8.8, 20), M.white); ped.position.y = 4.6; ped.castShadow = true; ped.receiveShadow = true; g.add(ped);
     player.circles.push({ x, z, r: 1.25 });
-    const azG = new THREE.Group(); azG.position.y = 7.4; g.add(azG);
+    const azG = new THREE.Group(); azG.position.y = 9.0; g.add(azG);
     const yoke = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 1.6), M.metal); yoke.position.y = 0.3; yoke.castShadow = true; azG.add(yoke);
     const elG = new THREE.Group(); elG.position.y = 0.9; azG.add(elG);
     const bowl = new THREE.Mesh(dishGeo, dishMat); bowl.position.z = -1.1; bowl.castShadow = true; bowl.receiveShadow = true; elG.add(bowl);
     const back = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.9, 1.2, 12), M.metal); back.rotation.x = Math.PI / 2; back.position.z = -0.5; back.castShadow = true; elG.add(back);
-    for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.5; const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6.2, 6), M.metal); st.position.set(Math.cos(a) * 2.3, Math.sin(a) * 2.3, -3.6); st.lookAt(elG.localToWorld(new THREE.Vector3(0, 0, -6.4))); st.rotateX(Math.PI / 2); st.castShadow = true; elG.add(st); }
-    const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.9, 12), M.dark); feed.rotation.x = Math.PI / 2; feed.position.z = -6.2; elG.add(feed);
+    for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.5; const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6.2, 6), M.metal); st.position.set(Math.cos(a) * 2.6, Math.sin(a) * 2.6, -4.2); st.rotation.set(Math.PI / 2 - 0.0, 0, 0); st.rotateZ(0); st.lookAt(0, 0, -7.6); st.rotateX(Math.PI / 2); st.castShadow = true; elG.add(st); }
+    const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.9, 12), M.dark); feed.rotation.x = Math.PI / 2; feed.position.z = -7.2; elG.add(feed);
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0x150404 });
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), beaconMat); beacon.position.set(0, 0, -6.85); elG.add(beacon);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), beaconMat); beacon.position.set(0, 0, -7.85); elG.add(beacon);
     const num = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshStandardMaterial({ map: label(String(i + 1), { w: 128, h: 128, bg: '#e8e6df', fg: '#22262a', font: '700 96px Arial' }), roughness: 0.7 }));
     const toC = Math.atan2(-x, -z); num.position.set(Math.sin(toC) * 1.12, 2.6, Math.cos(toC) * 1.12); num.rotation.y = toC; num.position.y = 2.6; g.add(num);
     const stowAz = AZ0 + 180 + (rnd() - 0.5) * 30;

@@ -38,7 +38,7 @@ class Game {
     this.canvas = canvas;
     const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.NoToneMapping;
     installFog();
     this.scene = new THREE.Scene();
@@ -102,12 +102,12 @@ class Game {
 
   info() {
     const p = this.player, S = this.S;
-    return { t: this.tick, x: p.pos.x, z: p.pos.z, yaw: p.yaw / DEG, pitch: p.pitch / DEG, surface: p.surface, prompt: this.target ? this.target.label() : null,
+    return { t: this.tick, x: p.pos.x, z: p.pos.z, y: p.y + 1.66, yaw: p.yaw / DEG, pitch: p.pitch / DEG, surface: p.surface, prompt: this.target ? this.target.label() : null,
       open: this.ui.open, dial: !!this.dial, tod: this.sky.elev, started: this.started,
       S: JSON.parse(JSON.stringify(S)), ready: this.ready(), tuned: this.tunedNow(), level: this.signalLevel(), read: this.ui.read.slice(),
       dishes: this.world.dishes.map((d) => [Math.round(d.az * 10) / 10, Math.round(d.el * 10) / 10]) };
   }
-  stepN(n) { for (let i = 0; i < n; i++) this.step(); this.render(0); return this.info(); }
+  stepN(n, draw = true) { for (let i = 0; i < n; i++) this.step(); if (draw) this.render(0); return this.info(); }
 
   // ---------- story actions ----------
   say(text, secs) { this.ui.toast(text, secs); }
@@ -138,8 +138,7 @@ class Game {
     if (!this.S.power) { this.sound.tick(); this.say('The keypad is dark. No power.'); return; }
     this.ui.keypad((code) => {
       if (code !== DOOR_CODE) return false;
-      this.S.doorOpen = true;
-      setTimeout(() => this.world.cDoor.setOpen(true), 500);
+      this.S.doorOpen = true; this.doorT = 0.6;
       return true;
     });
   }
@@ -372,6 +371,7 @@ class Game {
     g.spin = damp(g.spin, g.running ? 1 : g.cranking > 0 ? 0.35 : 0, 1.6, DT);
     if (S.powerT > 0 && !S.power) { S.powerT -= DT; if (S.powerT <= 0) { S.power = true; this.sound.lightsOn(); this.say('Lights. All across the station.', 5); } }
 
+    if (this.doorT > 0) { this.doorT -= DT; if (this.doorT <= 0) this.world.cDoor.setOpen(true); }
     // array
     if (S.slewing > 0) {
       S.slewing = Math.max(0.01, S.slewing - DT);

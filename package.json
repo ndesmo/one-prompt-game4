@@ -5,9 +5,9 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "dev": "vite --port 5173 --strictPort",
+    "dev": "vite --port 5183 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --port 4173 --strictPort",
+    "preview": "vite preview --port 4183 --strictPort",
     "test": "node tests/playthrough.mjs"
   },
   "dependencies": {
