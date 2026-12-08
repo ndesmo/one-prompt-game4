@@ -1,5 +1,110 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nothing here yet</title>
-<p>Nothing here yet. The game will replace this page.</p>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The Long Quiet</title>
+<meta name="description" content="A first-person mystery at an abandoned radio telescope array on a flooded salt flat.">
+<style>
+  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; color: #e9e4da;
+    font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .layer { position: fixed; inset: 0; pointer-events: none; }
+  #fade { background: #000; opacity: 1; transition: opacity 2.4s ease; z-index: 20; }
+  #cross { left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: rgba(255,255,255,.55);
+    position: fixed; transition: transform .12s, background .12s, box-shadow .12s; z-index: 5; }
+  #cross.on { transform: scale(2.2); background: rgba(255,214,150,.95); box-shadow: 0 0 10px rgba(255,190,110,.7); }
+  #prompt { position: fixed; left: 0; right: 0; top: calc(50% + 34px); text-align: center; font-size: 15px; letter-spacing: .06em;
+    text-shadow: 0 1px 6px rgba(0,0,0,.9); opacity: 0; transition: opacity .15s; z-index: 5; }
+  #prompt.on { opacity: 1; }
+  #prompt b { display: inline-block; min-width: 1.2em; padding: 1px 7px; margin-right: 8px; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; font-weight: 600; font-size: 12px; }
+  #toast { position: fixed; left: 0; right: 0; bottom: 17%; text-align: center; font-size: 17px; line-height: 1.5; padding: 0 8vw;
+    text-shadow: 0 1px 8px #000, 0 0 2px #000; opacity: 0; transition: opacity .5s; z-index: 6; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+  #toast.on { opacity: 1; }
+  #sub { position: fixed; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 19px; padding: 0 8vw; text-shadow: 0 1px 8px #000, 0 0 2px #000;
+    opacity: 0; transition: opacity .6s; z-index: 6; font-family: Georgia, serif; }
+  #sub.on { opacity: 1; }
+  #hint { position: fixed; left: 18px; top: 14px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .55; z-index: 5; text-shadow: 0 1px 4px #000; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 10; background: rgba(4,5,8,.55); pointer-events: auto; }
+  .overlay.on { display: flex; }
+  #paper { max-width: min(620px, 88vw); max-height: 82vh; overflow: auto; padding: 34px 40px 26px; box-sizing: border-box; color: #2a2620;
+    background: #efe7d4; box-shadow: 0 18px 60px rgba(0,0,0,.6); border-radius: 2px; white-space: pre-wrap; font-size: 17px; line-height: 1.55; transform: rotate(-.4deg); }
+  #paper.hand { font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; font-size: 16px; background: #f4eeda; }
+  #paper.form { font-family: "Courier New", Courier, monospace; font-size: 15px; background: #e9e6dc; }
+  #paper.book { font-family: Georgia, serif; background: linear-gradient(#f1ead6, #eadfc4); }
+  #paper.board { font-family: "Segoe Print", "Bradley Hand", cursive; background: #f7f7f4; color: #1c2a55; border: 10px solid #b9b9b3; font-size: 15px; transform: none; }
+  #paper.sign { font-family: "Avenir Next", "Segoe UI", sans-serif; background: #25303a; color: #e8e4d6; text-align: center; letter-spacing: .06em; transform: none; border: 3px solid #c9c2aa; }
+  #paper.gauge { background: #1d1f22; padding: 18px; transform: none; }
+  #paper img, #paper canvas { display: block; max-width: 100%; height: auto; }
+  #ptitle { font: 600 11px/1 "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; opacity: .55; margin-bottom: 16px; white-space: normal; }
+  #pclose, .closehint { margin-top: 20px; font: 12px "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; opacity: .5; text-align: right; }
+  #keypad .box { background: #1b1e22; border: 1px solid #3a4048; border-radius: 10px; padding: 22px; box-shadow: 0 18px 60px rgba(0,0,0,.6); width: min(280px, 80vw); }
+  #kdisp { font: 34px "Courier New", monospace; letter-spacing: .35em; text-align: center; background: #0b1410; color: #7dffb0; padding: 12px 0 12px .35em; border-radius: 6px; margin-bottom: 16px; min-height: 40px; text-shadow: 0 0 10px rgba(110,255,170,.6); }
+  #kdisp.bad { color: #ff7a66; text-shadow: 0 0 10px rgba(255,100,80,.6); }
+  #keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #keys button { font: 600 22px "Segoe UI", sans-serif; padding: 16px 0; background: #2a2f36; color: #e9e4da; border: 1px solid #454c56; border-radius: 8px; cursor: pointer; }
+  #keys button:active { background: #3b434d; }
+  #book .box { width: min(760px, 92vw); height: min(78vh, 640px); display: flex; background: #efe7d4; color: #2a2620; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+  #blist { width: 38%; overflow: auto; border-right: 1px solid #cdbf9f; padding: 18px 0; box-sizing: border-box; background: #e7dcc2; }
+  #blist div { padding: 9px 20px; font-size: 14px; cursor: pointer; }
+  #blist div.sel { background: #d9caa6; font-weight: 600; }
+  #bthought { padding: 0 20px 14px; font: italic 14px/1.5 Georgia, serif; border-bottom: 1px solid #cdbf9f; margin-bottom: 8px; cursor: default !important; }
+  #bbody { flex: 1; overflow: auto; padding: 26px 30px; white-space: pre-wrap; font: 15px/1.55 Georgia, serif; }
+  #bbody canvas, #bbody img { max-width: 100%; height: auto; }
+  #title { z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12vh; box-sizing: border-box; pointer-events: auto; cursor: pointer; transition: opacity 1.6s; }
+  #title h1 { font-weight: 200; font-size: clamp(34px, 7vw, 84px); letter-spacing: .42em; margin: 0 0 0 .42em; text-shadow: 0 2px 30px rgba(0,0,0,.6); }
+  #title .tag { margin-top: 14px; font: italic 17px Georgia, serif; opacity: .85; text-shadow: 0 1px 10px rgba(0,0,0,.8); }
+  #title .go { margin-top: 5vh; font-size: 14px; letter-spacing: .3em; text-transform: uppercase; animation: pulse 2.4s infinite; }
+  #title .keys { margin-top: 3vh; font-size: 12px; letter-spacing: .14em; opacity: .7; text-align: center; line-height: 1.9; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  @keyframes pulse { 0%,100% { opacity: .45 } 50% { opacity: 1 } }
+  #end { z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; transition: opacity 3s; opacity: 0; pointer-events: none; }
+  #end h1 { font-weight: 200; font-size: clamp(30px, 6vw, 70px); letter-spacing: .42em; margin: 0 0 0 .42em; text-shadow: 0 2px 30px rgba(0,0,0,.8); }
+  #end p { font: italic 18px/1.7 Georgia, serif; text-shadow: 0 1px 10px #000; margin: 18px 0 0; }
+  #end small { margin-top: 26px; font-size: 12px; letter-spacing: .16em; opacity: .7; line-height: 2; }
+  #end button { margin-top: 26px; pointer-events: auto; background: none; color: inherit; border: 1px solid rgba(255,255,255,.5); padding: 10px 26px; letter-spacing: .25em; text-transform: uppercase; font-size: 12px; cursor: pointer; }
+  #dialhint { position: fixed; left: 0; right: 0; bottom: 26%; text-align: center; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .2s; text-shadow: 0 1px 6px #000; z-index: 6; }
+  #dialhint.on { opacity: .9; }
+  #touchui { display: none; z-index: 7; }
+  body.touch #touchui { display: block; }
+  body.touch #cross { display: none; }
+  #tbook { position: fixed; right: 14px; top: 14px; width: 54px; height: 54px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); background: rgba(10,12,16,.35);
+    color: #fff; font-size: 22px; pointer-events: auto; }
+  #stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); display: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255,255,255,.3); }
+  #fps { position: fixed; right: 8px; bottom: 6px; font: 11px monospace; opacity: .6; z-index: 40; display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="layer">
+  <div id="hint"></div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="dialhint"></div>
+  <div id="toast"></div>
+  <div id="sub"></div>
+</div>
+<div id="touchui" class="layer">
+  <div id="stick"><i></i></div>
+  <button id="tbook" aria-label="Notebook">&#9776;</button>
+</div>
+<div id="note" class="overlay"><div id="paper"><div id="ptitle"></div><div id="pbody"></div><div id="pclose">click to put down</div></div></div>
+<div id="keypad" class="overlay"><div class="box"><div id="kdisp"></div><div id="keys"></div><div class="closehint">Esc to step back</div></div></div>
+<div id="book" class="overlay"><div class="box"><div id="blist"></div><div id="bbody"></div></div></div>
+<div id="fade" class="layer"></div>
+<div id="title" class="layer">
+  <h1>THE LONG QUIET</h1>
+  <div class="tag">Meridian Flat Radio Observatory has not answered for three days.</div>
+  <div class="go" id="go">Click to begin</div>
+  <div class="keys" id="keysHelp">W A S D &nbsp;walk &nbsp;·&nbsp; MOUSE &nbsp;look &nbsp;·&nbsp; E or CLICK &nbsp;use &nbsp;·&nbsp; SHIFT &nbsp;hurry &nbsp;·&nbsp; TAB &nbsp;notebook<br>best with sound</div>
+</div>
+<div id="end" class="layer">
+  <h1>THE LONG QUIET</h1>
+  <p>Four notes went out.<br>Eight came home.</p>
+  <small>A game made by Claude from one prompt.<br>Textures from Poly Haven (CC0). Everything else generated.</small>
+  <button id="again">Walk it again</button>
+</div>
+<div id="fps"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
