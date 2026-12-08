@@ -1,6 +1,7 @@
 // The station: buildings, dishes, props, lamps and everything the player can use.
 import * as THREE from 'three';
 import { DEG, clamp, damp, angDiff, mulberry32 } from './util.js';
+import { A } from './models.js';
 import { TARGET_AZ, TARGET_EL, TARGET_FREQ, TARGET_POL, DOOR_CODE } from './story.js';
 
 export const FY = 0.28;            // building floor height
@@ -319,67 +320,65 @@ export function buildWorld(game) {
   walk(5.5, 7.1, -31, -8); walk(-0.8, 7.1, -32.6, -31); walk(-0.8, 0.8, -80.5, -32.6);
 
   // ---------- dishes ----------
-  const dishGeo = (() => { const pts = []; const f = 5.2; for (let i = 0; i <= 14; i++) { const r = (i / 14) * 7.5; pts.push(new THREE.Vector2(r, (r * r) / (4 * f))); } const g = new THREE.LatheGeometry(pts, 40); g.rotateX(-Math.PI / 2); return g; })();
-  const dishMat = new THREE.MeshStandardMaterial({ color: 0xe9e7e0, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
+  const EL_H = 11.0;
   for (let i = 0; i < 7; i++) {
     const [x, z] = dishPos(i);
-    const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-    const padM = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 9), M.concrete); padM.position.y = -0.05; padM.receiveShadow = true; g.add(padM);
-    floor(x - 4.5, x + 4.5, z - 4.5, z + 4.5, 0.2, 'salt');
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 8.8, 20), M.white); ped.position.y = 4.6; ped.castShadow = true; ped.receiveShadow = true; g.add(ped);
-    player.circles.push({ x, z, r: 1.25 });
-    const azG = new THREE.Group(); azG.position.y = 9.0; g.add(azG);
-    const yoke = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 1.6), M.metal); yoke.position.y = 0.3; yoke.castShadow = true; azG.add(yoke);
-    const elG = new THREE.Group(); elG.position.y = 0.9; azG.add(elG);
-    const bowl = new THREE.Mesh(dishGeo, dishMat); bowl.position.z = -1.1; bowl.castShadow = true; bowl.receiveShadow = true; elG.add(bowl);
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.9, 1.2, 12), M.metal); back.rotation.x = Math.PI / 2; back.position.z = -0.5; back.castShadow = true; elG.add(back);
-    for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.5; const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6.2, 6), M.metal); st.position.set(Math.cos(a) * 2.6, Math.sin(a) * 2.6, -4.2); st.rotation.set(Math.PI / 2 - 0.0, 0, 0); st.rotateZ(0); st.lookAt(0, 0, -7.6); st.rotateX(Math.PI / 2); st.castShadow = true; elG.add(st); }
-    const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.9, 12), M.dark); feed.rotation.x = Math.PI / 2; feed.position.z = -7.2; elG.add(feed);
-    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x150404 });
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), beaconMat); beacon.position.set(0, 0, -7.85); elG.add(beacon);
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshStandardMaterial({ map: label(String(i + 1), { w: 128, h: 128, bg: '#e8e6df', fg: '#22262a', font: '700 96px Arial' }), roughness: 0.7 }));
-    const toC = Math.atan2(-x, -z); num.position.set(Math.sin(toC) * 1.12, 2.6, Math.cos(toC) * 1.12); num.rotation.y = toC; num.position.y = 2.6; g.add(num);
+    const toC = Math.atan2(-x, -z);
+    const g = A.models.dish.clone(true); g.position.set(x, 0, z); g.rotation.y = toC; scene.add(g);
+    floor(x - 4.5, x + 4.5, z - 4.5, z + 4.5, 0.24, 'salt');
+    player.circles.push({ x, z, r: 1.66 });
+    const azG = g.getObjectByName('dish_az'), elG = g.getObjectByName('dish_el'), bk = g.getObjectByName('dish_beacon');
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x150404 }); bk.material = beaconMat; bk.castShadow = false;
     const stowAz = AZ0 + 180 + (rnd() - 0.5) * 30;
-    const D = { i, x, z, g, azG, elG, az: stowAz, el: 90, tAz: stowAz, tEl: 90, vAz: 0, vEl: 0, moving: false, beaconMat, seized: false, locked: false };
+    const D = { i, x, z, g, azG, elG, toC, az: stowAz, el: 90, tAz: stowAz, tEl: 90, vAz: 0, vEl: 0, moving: false, beaconMat, seized: false, locked: false };
+    // a point on the tower's surface, angle measured from the side that faces the compound
+    D.onTower = (deg, y, r = 1.26) => { const a2 = toC + deg * DEG; return { x: x + Math.sin(a2) * r, y, z: z + Math.cos(a2) * r, ry: a2, nx: Math.sin(a2), nz: Math.cos(a2) }; };
+    const np = D.onTower(-62, 3.3, 1.19);
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), new THREE.MeshStandardMaterial({ map: label(String(i + 1), { w: 128, h: 128, bg: '#dedad0', fg: '#22262a', font: '700 104px Arial' }), roughness: 0.6, transparent: false }));
+    num.position.set(np.x, np.y, np.z); num.rotation.y = np.ry; scene.add(num);
     if (i === 3) { D.az = D.tAz = TARGET_AZ; D.el = D.tEl = TARGET_EL; D.seized = true; }
     if (i === 5) D.locked = true;
     W.dishes.push(D);
   }
-  W.pointDish = (D) => { const phi = (D.az - AZ0) * DEG; D.azG.rotation.y = -phi; D.elG.rotation.x = D.el * DEG; };
+  W.pointDish = (D) => { const phi = (D.az - AZ0) * DEG; D.azG.rotation.y = -phi - D.toC; D.elG.rotation.x = D.el * DEG; };
   W.dishes.forEach(W.pointDish);
 
-  // dish 4: setting circles
+  // dish 4: setting circles on the tower
   {
-    const [x, z] = dishPos(3);
-    const mk = (kind, val, dx) => {
-      const c = gaugeCanvas(kind, val);
-      const m = plane(0.62, 0.62, canvasTex(c), x + dx, 1.5, z + 1.24, 0);
-      m.rotation.y = dx * 0.35;
+    const D = W.dishes[3];
+    const mk = (kind, val, deg) => {
+      const c = gaugeCanvas(kind, val), p = D.onTower(deg, 1.5, 1.27);
+      const bp = D.onTower(deg, 1.5, 1.2); const back = box(0.7, 0.7, 0.1, M.metal, bp.x, bp.y, bp.z); back.rotation.y = bp.ry;
+      const m = plane(0.62, 0.62, canvasTex(c), p.x, p.y, p.z, p.ry);
       interact(m, { label: () => `Read the ${kind === 'az' ? 'azimuth' : 'elevation'} circle`, use: () => { game.ui.picture('g' + kind, kind === 'az' ? 'Dish 4 — azimuth circle' : 'Dish 4 — elevation circle', c); S['saw' + kind] = true; }, range: 3.2 });
+      W['gauge_' + kind] = p;
     };
-    mk('az', TARGET_AZ, -0.42); mk('el', TARGET_EL, 0.42);
+    mk('az', TARGET_AZ, -40); mk('el', TARGET_EL, 40);
   }
-  // dish 6: lockout box and Ilse's chair
+  // dish 6: lockout box, Wen's note and Ilse's chair
   {
-    const [x, z] = dishPos(5);
-    const dl = Math.hypot(x, z), ux = -x / dl, uz = -z / dl;
-    const bx = x + ux * 1.3, bz = z + uz * 1.3, ry = Math.atan2(ux, uz);
-    const jb = box(0.5, 0.7, 0.2, M.metal, bx, 1.35, bz); jb.rotation.y = ry;
-    const lever = new THREE.Group(); lever.position.set(bx + ux * 0.14, 1.35, bz + uz * 0.14); lever.rotation.y = ry; scene.add(lever);
-    const lv = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.06), M.red); lv.position.y = 0.15; lever.add(lv); lv.castShadow = true;
-    lever.rotation.x = 0; const arm = new THREE.Group(); lever.add(arm); arm.add(lv); arm.rotation.x = 2.1;
-    const lh = hit(0.5, 0.8, 0.5, bx + ux * 0.2, 1.35, bz + uz * 0.2);
+    const D = W.dishes[5];
+    const p = D.onTower(40, 1.35, 1.3);
+    const jb = box(0.5, 0.75, 0.2, M.metal, p.x, p.y, p.z); jb.rotation.y = p.ry;
+    const lever = new THREE.Group(); lever.position.set(p.x + p.nx * 0.13, 1.3, p.z + p.nz * 0.13); lever.rotation.y = p.ry; scene.add(lever);
+    const arm = new THREE.Group(); lever.add(arm);
+    const lv = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.06), M.red); lv.position.y = 0.15; lv.castShadow = true; arm.add(lv);
+    const grip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), M.dark); grip.position.y = 0.33; arm.add(grip);
+    arm.rotation.x = 2.1;
+    const lh = hit(0.5, 0.8, 0.4, p.x + p.nx * 0.2, 1.3, p.z + p.nz * 0.2); lh.rotation.y = p.ry;
+    W.lever = { x: p.x + p.nx * 0.2, y: 1.3, z: p.z + p.nz * 0.2 };
     interact(lh, { label: () => (S.dish6 ? null : 'Throw the lockout lever'), use: () => { if (S.dish6) return; if (!S.power) { game.sound.clunk(); game.say('The lever moves, but nothing is powered.'); return; } game.unlockDish6(); }, range: 3 });
     W.updates.push((dt) => { arm.rotation.x = damp(arm.rotation.x, S.dish6 ? 0.5 : 2.1, 10, dt); });
-    const cn = plane(0.26, 0.2, label('— Wen', { w: 200, h: 150, bg: '#f1ead2', fg: '#2a2620', font: '34px "Segoe Print", cursive' }), bx + ux * 0.105 - uz * 0.0, 1.85, bz + uz * 0.105, ry);
-    box(0.5, 0.3, 0.02, M.metal, bx + ux * 0.09, 1.85, bz + uz * 0.09).rotation.y = ry;
+    const q = D.onTower(40, 1.95, 1.285);
+    const cn = plane(0.26, 0.2, label('— Wen', { w: 200, h: 150, bg: '#f1ead2', fg: '#2a2620', font: '34px "Segoe Print", cursive' }), q.x, q.y, q.z, q.ry);
+    W.campNote = q;
     interact(cn, { label: () => 'Read the note', use: () => game.read('camp'), range: 3 });
-    // chair, thermos
-    const cx = x + ux * 3.0 - uz * 1.2, cz2 = z + uz * 3.0 + ux * 1.2;
-    const ch = box(0.5, 0.05, 0.5, M.cloth, cx, 0.62, cz2); ch.rotation.y = ry + 2.6;
-    const chb = box(0.5, 0.55, 0.05, M.cloth, cx - Math.sin(ry + 2.6) * 0.25, 0.9, cz2 - Math.cos(ry + 2.6) * 0.25); chb.rotation.y = ry + 2.6;
-    for (const [a, b] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) box(0.03, 0.42, 0.03, M.metal, cx + a, 0.4, cz2 + b);
-    cyl(0.045, 0.045, 0.28, M.green, cx + 0.5, 0.34, cz2 + 0.2, 10);
+    // chair and thermos out on the pad, facing the source
+    const c0 = D.onTower(75, 0, 3.3), cx = c0.x, cz2 = c0.z, cr = 2.2;
+    const ch = box(0.5, 0.05, 0.5, M.cloth, cx, 0.66, cz2); ch.rotation.y = cr;
+    const chb = box(0.5, 0.55, 0.05, M.cloth, cx + Math.sin(cr) * 0.25, 0.94, cz2 + Math.cos(cr) * 0.25); chb.rotation.y = cr;
+    for (const [aa, bb] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) box(0.03, 0.42, 0.03, M.metal, cx + aa, 0.44, cz2 + bb);
+    cyl(0.045, 0.045, 0.28, M.green, cx + 0.5, 0.38, cz2 + 0.2, 10);
   }
 
   // distant ridge line

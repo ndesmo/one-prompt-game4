@@ -145,13 +145,16 @@ try {
   await shot('4-control');
 
   // dish 4
-  await path([[3.0, -12.6], [3.0, -9.4], [6.3, -9.0], [6.3, -31.8], [0, -31.8], [0, -82.4]]);
+  await path([[3.0, -12.6], [3.0, -9.4], [6.3, -9.0], [6.3, -31.8], [0, -31.8], [0, -81.5]]);
   await shot('5-dish4');
-  await use(-0.42, 1.5, -83.76, 'azimuth'); s = await info(); check(s.open === 'note', 'azimuth circle examined'); await tap('KeyE');
-  await use(0.42, 1.5, -83.76, 'elevation'); s = await info(); check(s.open === 'note', 'elevation circle examined'); await tap('KeyE');
+  let mk = (await info()).marks;
+  await path([[-0.9, -82.9]], { run: false });
+  await use(mk.gaz.x, mk.gaz.y, mk.gaz.z, 'azimuth'); s = await info(); check(s.open === 'note', 'azimuth circle examined'); await tap('KeyE');
+  await path([[0.9, -82.9]], { run: false });
+  await use(mk.gel.x, mk.gel.y, mk.gel.z, 'elevation'); s = await info(); check(s.open === 'note', 'elevation circle examined'); await tap('KeyE');
 
   // point the array
-  await path([[0, -31.8], [6.3, -31.8], [6.3, -9.0], [3.0, -9.4], [3.0, -12.6], [-2.3, -15.3]]);
+  await path([[0, -81.5], [0, -31.8], [6.3, -31.8], [6.3, -9.0], [3.0, -9.4], [3.0, -12.6], [-2.3, -15.3]]);
   await use(-2.55, FY + 0.87, pz + 0.05, 'azimuth'); s = await info(); check(s.dial, 'holding the azimuth wheel');
   await dialTo((i) => i.S.az, 315, 0.4, 360); await tap('KeyE');
   await use(-2.05, FY + 0.87, pz + 0.05, 'elevation');
@@ -162,15 +165,15 @@ try {
   await shot('6-aligned');
 
   // dish 6
-  await path([[3.0, -12.6], [3.0, -9.4], [7.6, -9.0], [48.45, -66.65]]);
+  await path([[3.0, -12.6], [3.0, -9.4], [7.6, -9.0], [47.3, -66.0], [49.3, -66.4]]);
   const d6 = [85 * Math.sin(36 * DEG), -85 * Math.cos(36 * DEG)], dl = Math.hypot(...d6), ux = -d6[0] / dl, uz = -d6[1] / dl;
-  await readNote(d6[0] + ux * 1.405, 1.85, d6[1] + uz * 1.405, 'note', 'camp');
-  await use(d6[0] + ux * 1.5, 1.35, d6[1] + uz * 1.5, 'lever');
+  await readNote(mk.camp.x, mk.camp.y, mk.camp.z, 'note', 'camp');
+  await use(mk.lever.x, mk.lever.y, mk.lever.z, 'lever');
   s = await step(30); check(s.S.dish6, 'dish 6 unlocked');
   await shot('7-dish6');
 
   // tune
-  await path([[7.6, -9.0], [3.0, -9.4], [3.0, -12.6], [0.25, -15.3]]);
+  await path([[47.3, -66.0], [7.6, -9.0], [3.0, -9.4], [3.0, -12.6], [0.25, -15.3]]);
   for (let i = 0; i < 30; i++) { s = await step(120); if (s.dishes.every((d) => Math.abs(d[0] - 315) < 0.5 && Math.abs(d[1] - 35) < 0.5)) break; }
   check(s.dishes.every((d) => Math.abs(d[0] - 315) < 0.5 && Math.abs(d[1] - 35) < 0.5), 'all seven dishes point the same way');
   await use(0.0, FY + 0.87, pz + 0.05, 'frequency');

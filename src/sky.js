@@ -2,6 +2,7 @@
 // Also owns the sun/ambient lights and the directional fog shared by every material.
 import * as THREE from 'three';
 import { DEG, lerp, clamp } from './util.js';
+import { noiseTex } from './noise.js';
 
 // Horizontal direction of the sunset, as seen walking in from the truck (-z is ahead).
 export const SUN_H = new THREE.Vector3(-0.42, 0, -0.91).normalize();
@@ -17,14 +18,15 @@ export const G = {
   uZenith: { value: new THREE.Color() },
   uStars: { value: 0 },
   uNight: { value: 0 },
+  tNoise: { value: noiseTex },
 };
 
 // Keyframes by sun elevation in degrees. Colours are linear, pre-tonemap.
 const KEYS = [
-  { e: 10, zen: [0.11, 0.26, 0.6], hs: [1.0, 0.74, 0.44], hf: [0.5, 0.6, 0.8], sun: [1.0, 0.82, 0.6], si: 3.4, amb: 1.0, st: 0 },
-  { e: 5, zen: [0.1, 0.21, 0.52], hs: [1.0, 0.6, 0.28], hf: [0.5, 0.5, 0.7], sun: [1.0, 0.68, 0.38], si: 3.0, amb: 0.85, st: 0 },
-  { e: 1, zen: [0.075, 0.14, 0.42], hs: [1.0, 0.42, 0.15], hf: [0.4, 0.34, 0.56], sun: [1.0, 0.48, 0.2], si: 1.9, amb: 0.65, st: 0.03 },
-  { e: -3, zen: [0.04, 0.075, 0.28], hs: [0.95, 0.33, 0.14], hf: [0.22, 0.2, 0.42], sun: [1.0, 0.45, 0.25], si: 0.45, amb: 0.42, st: 0.3 },
+  { e: 10, zen: [0.05, 0.14, 0.40], hs: [1.0, 0.70, 0.36], hf: [0.34, 0.42, 0.60], sun: [1.0, 0.78, 0.52], si: 2.6, amb: 0.75, st: 0 },
+  { e: 5, zen: [0.045, 0.12, 0.36], hs: [1.0, 0.56, 0.22], hf: [0.34, 0.36, 0.54], sun: [1.0, 0.64, 0.34], si: 2.4, amb: 0.68, st: 0 },
+  { e: 1, zen: [0.04, 0.09, 0.30], hs: [1.0, 0.40, 0.12], hf: [0.30, 0.27, 0.46], sun: [1.0, 0.44, 0.18], si: 1.6, amb: 0.55, st: 0.03 },
+  { e: -3, zen: [0.028, 0.055, 0.22], hs: [0.95, 0.30, 0.11], hf: [0.18, 0.16, 0.36], sun: [1.0, 0.45, 0.25], si: 0.42, amb: 0.40, st: 0.3 },
   { e: -7, zen: [0.018, 0.034, 0.14], hs: [0.55, 0.2, 0.16], hf: [0.08, 0.09, 0.22], sun: [0.6, 0.4, 0.5], si: 0.16, amb: 0.26, st: 0.75 },
   { e: -13, zen: [0.006, 0.011, 0.045], hs: [0.16, 0.085, 0.15], hf: [0.022, 0.03, 0.08], sun: [0.4, 0.45, 0.7], si: 0.1, amb: 0.16, st: 1 },
 ];
@@ -56,12 +58,13 @@ precision highp float;
 varying vec3 vDir;
 uniform float uTime, uStars, uNight;
 uniform vec3 uSunDir, uSunH, uSunCol, uFogSun, uFogFar, uZenith;
+uniform sampler2D tNoise;
 
 float hash21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float hash31(vec3 p){ p = fract(p*vec3(443.897,441.423,437.195)); p += dot(p, p.yzx+19.19); return fract((p.x+p.y)*p.z); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x), mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x), f.y); }
-float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<5;i++){ s+=a*vnoise(p); p=p*2.03+vec2(17.1,3.7); a*=0.5; } return s; }
+float fbm(vec2 p){ return texture2D(tNoise, p*0.031).z*0.55 + texture2D(tNoise, p*0.083+vec2(0.37,0.11)).z*0.30 + texture2D(tNoise, p*0.23+vec2(0.71,0.53)).z*0.15; }
 
 vec3 starLayer(vec3 d, float scale, float thresh){
   vec3 p = d*scale; vec3 ip = floor(p); vec3 fp = fract(p)-0.5;
@@ -78,6 +81,8 @@ vec3 starLayer(vec3 d, float scale, float thresh){
 
 void main(){
   vec3 d = normalize(vDir);
+  float below = step(d.y, -0.0001);
+  d.y = abs(d.y);
   float y = d.y;
   vec2 dh = normalize(d.xz + 1e-5);
   float sunward = max(dot(dh, uSunH.xz), 0.0);
@@ -116,7 +121,7 @@ void main(){
     float fade = smoothstep(0.0, 0.22, y) ;
     col += (s + mwc) * uStars * fade * (1.0 - glow*0.8);
   }
-  if (y < 0.0) col = mix(horizon, horizon*0.55, clamp(-y*6.0,0.0,1.0));
+  col *= mix(1.0, 0.5, below);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -147,7 +152,21 @@ export class Sky {
     scene.add(this.hemi);
     this.fog = new THREE.FogExp2(0xffffff, 0.0011);
     scene.fog = this.fog;
+    // image-based light from the sky itself
+    this.envScene = new THREE.Scene();
+    const em = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.mesh.material); em.frustumCulled = false; this.envScene.add(em);
+    this.envElev = 999; this.envRT = null; this.scene = scene;
     this.set(this.elev);
+  }
+
+  updateEnv(renderer, force) {
+    if (!force && Math.abs(this.elev - this.envElev) < 0.35) return;
+    this.envElev = this.elev;
+    if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(renderer);
+    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 200);
+    this.scene.environment = rt.texture;
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = rt;
   }
 
   set(e) {
@@ -169,7 +188,7 @@ export class Sky {
     this.sun.intensity = p.si;
     this.hemi.color.setRGB(p.zen[0] * 1.6 + p.hf[0] * 0.9, p.zen[1] * 1.6 + p.hf[1] * 0.9, p.zen[2] * 1.6 + p.hf[2] * 0.9);
     this.hemi.groundColor.setRGB(p.hs[0] * 0.5 + p.hf[0] * 0.35, p.hs[1] * 0.5 + p.hf[1] * 0.35, p.hs[2] * 0.5 + p.hf[2] * 0.35);
-    this.hemi.intensity = 0.9 * p.amb + 0.25;
+    this.hemi.intensity = 0.18 * p.amb + 0.06;
     this.fog.color.setRGB(p.hf[0], p.hf[1], p.hf[2]);
   }
 

@@ -9,6 +9,7 @@ import { Player } from './player.js';
 import { buildWorld, drawScreens, dishPos, FY } from './world.js';
 import { UI } from './ui.js';
 import { Sound, CALL, REPLY } from './audio.js';
+import { loadAssets } from './models.js';
 import { DOOR_CODE, TARGET_AZ, TARGET_EL, TARGET_FREQ, TARGET_POL, ENDING_RADIO } from './story.js';
 import { DEG, clamp, damp, angDiff, mulberry32 } from './util.js';
 
@@ -105,9 +106,10 @@ class Game {
     return { t: this.tick, x: p.pos.x, z: p.pos.z, y: p.y + 1.66, yaw: p.yaw / DEG, pitch: p.pitch / DEG, surface: p.surface, prompt: this.target ? this.target.label() : null,
       open: this.ui.open, dial: !!this.dial, tod: this.sky.elev, started: this.started,
       S: JSON.parse(JSON.stringify(S)), ready: this.ready(), tuned: this.tunedNow(), level: this.signalLevel(), read: this.ui.read.slice(),
-      dishes: this.world.dishes.map((d) => [Math.round(d.az * 10) / 10, Math.round(d.el * 10) / 10]) };
+      dishes: this.world.dishes.map((d) => [Math.round(d.az * 10) / 10, Math.round(d.el * 10) / 10]),
+      marks: { gaz: this.world.gauge_az, gel: this.world.gauge_el, lever: this.world.lever, camp: this.world.campNote } };
   }
-  stepN(n, draw = true) { for (let i = 0; i < n; i++) this.step(); if (draw) this.render(0); return this.info(); }
+  stepN(n, draw = true) { for (let i = 0; i < n; i++) this.step(); if (draw) this.render(Math.max(1, n) * DT); return this.info(); }
 
   // ---------- story actions ----------
   say(text, secs) { this.ui.toast(text, secs); }
@@ -444,6 +446,7 @@ class Game {
       hum: S.power ? (inC ? 0.02 : 0.006) : 0, indoors: inC || inG || inQ,
     });
     this.bloom.strength = 0.2 + G.uNight.value * 0.25;
+    this.sky.updateEnv(this.renderer);
     this.ground.render(this.renderer, this.scene, cam);
     this.renderer.shadowMap.autoUpdate = false;
     this.composer.render();
@@ -466,4 +469,6 @@ class Game {
   }
 }
 
-window.__game = new Game();
+const go = document.getElementById('go');
+go.textContent = 'Loading…';
+loadAssets().then(() => { go.textContent = 'Click to begin'; window.__game = new Game(); }).catch((e) => { go.textContent = 'Could not load: ' + e.message; console.error(e); });
