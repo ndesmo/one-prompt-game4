@@ -4,20 +4,12 @@ import { DEG, clamp, damp, angDiff, mulberry32 } from './util.js';
 import { A } from './models.js';
 import { TARGET_AZ, TARGET_EL, TARGET_FREQ, TARGET_POL, DOOR_CODE } from './story.js';
 
-export const FY = 0.28;            // building floor height
+import LAYOUT from './layout.json';
+
+export const FY = LAYOUT.FY;       // building floor height
 export const AZ0 = 275;            // compass bearing of world -z
 export const DISH_R = 85;
 export const dishPos = (i) => { const th = (-54 + i * 18) * DEG; return [DISH_R * Math.sin(th), -DISH_R * Math.cos(th)]; };
-
-const M = {};
-function mats() {
-  const std = (color, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
-  M.wall = std(0xcfc9bb); M.wallIn = std(0xb9b4a6); M.floor = std(0x77705f); M.roof = std(0x8f8a80, 0.6, 0.3);
-  M.metal = std(0x9aa0a4, 0.5, 0.6); M.dark = std(0x2b2e31, 0.6, 0.4); M.wood = std(0x8a6a48); M.white = std(0xe8e6df, 0.6, 0.1);
-  M.red = std(0xb5382a, 0.5, 0.2); M.green = std(0x3f8f52, 0.5, 0.2); M.yellow = std(0xd0a52c, 0.6, 0.2); M.concrete = std(0xa9a69c, 0.95);
-  M.cloth = std(0x6b7480, 0.95); M.glass = new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.18 });
-  M.brass = std(0xb08d3c, 0.35, 0.9);
-}
 
 export function textCanvas(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c;
@@ -53,271 +45,221 @@ export function gaugeCanvas(kind, value) {
 }
 
 export function buildWorld(game) {
-  mats();
   const { scene, player, S } = game;
   const rnd = mulberry32(77);
   const W = { dishes: [], lamps: [], doors: [], updates: [], screens: {} };
+  const M = A.dyn, MI = A.dynIn;
 
   const add = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
   const box = (w, h, d, mat, x, y, z, cast = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return add(m, cast); };
   const cyl = (r0, r1, h, mat, x, y, z, seg = 16) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); return add(m); };
   const collide = (x0, x1, z0, z1, wall = false) => { const c = { wall, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), on: true }; player.colliders.push(c); return c; };
+  const circle = (x, z, r) => player.circles.push({ x, z, r });
   const floor = (x0, x1, z0, z1, y, type) => player.floors.push({ x0, x1, z0, z1, y, type });
-  const plane = (w, h, tex, x, y, z, ry = 0, emissive = false) => {
-    const mat = emissive ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
+  // text and pictures on flat planes; inside = lit by lamps and daylight only
+  const plane = (w, h, tex, x, y, z, ry = 0, { emissive = false, inside = false } = {}) => {
+    const mat = emissive ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, envMapIntensity: inside ? 0.1 : 1 });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = !emissive; scene.add(m); return m;
   };
   const hit = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); scene.add(m); return m; };
   const interact = (mesh, def) => { const it = { mesh, range: 2.7, ...def }; mesh.userData.it = it; game.interactables.push(it); return it; };
+  const plate = (text, w, h, x, y, z, ry, inside = true) => plane(w, h, label(text, { w: 256, h: Math.round(256 * h / w), bg: '#17191b', fg: '#d9d4c4', font: `600 ${Math.round(256 * h / w * 0.52)}px Arial` }), x, y, z, ry, { inside });
 
-  // ---------- buildings ----------
-  function building({ cx, cz, w, d, h = 2.6, openings = [], name }) {
+  for (const n of ['quarters', 'shed', 'control', 'yard']) scene.add(A.models[n]);
+
+  // ---------- buildings: collision from the shared layout ----------
+  function building(name) {
+    const { cx, cz, w, d, h, openings } = LAYOUT.buildings[name];
     const t = 0.14, x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-    box(w + 0.3, 0.12, d + 0.3, M.floor, cx, FY - 0.06, cz, false);
-    box(w + 0.1, FY - 0.12, d + 0.1, M.dark, cx, (FY - 0.12) / 2, cz, false);
     floor(x0, x1, z0, z1, FY, 'floor');
-    const roof = box(w + 0.7, 0.14, d + 0.7, M.roof, cx, FY + h + 0.07, cz);
-    roof.userData.roof = true;
-    const walls = { N: { len: w, fixed: z0, axis: 'x', c: cx }, S: { len: w, fixed: z1, axis: 'x', c: cx }, W: { len: d, fixed: x0, axis: 'z', c: cz }, E: { len: d, fixed: x1, axis: 'z', c: cz } };
+    const walls = { N: [w, z0, 'x', cx], S: [w, z1, 'x', cx], W: [d, x0, 'z', cz], E: [d, x1, 'z', cz] };
     for (const k of Object.keys(walls)) {
-      const wl = walls[k];
-      const ops = openings.filter((o) => o.wall === k).sort((a, b) => a.at - b.at);
-      let cur = -wl.len / 2;
-      const seg = (a, b, y0, y1, solid) => {
-        if (b - a < 0.01 || y1 - y0 < 0.01) return;
-        const mid = wl.c + (a + b) / 2, len = b - a;
-        const m = wl.axis === 'x' ? box(len, y1 - y0, t, M.wall, mid, FY + (y0 + y1) / 2, wl.fixed) : box(t, y1 - y0, len, M.wall, wl.fixed, FY + (y0 + y1) / 2, mid);
-        m.userData.interior = true;
-        if (solid) { if (wl.axis === 'x') collide(mid - len / 2, mid + len / 2, wl.fixed - t / 2, wl.fixed + t / 2, true); else collide(wl.fixed - t / 2, wl.fixed + t / 2, mid - len / 2, mid + len / 2, true); }
-      };
-      for (const o of ops) {
-        const a = o.at - o.w / 2, b = o.at + o.w / 2;
-        seg(cur, a, 0, h, true);
-        if (o.door) seg(a, b, o.h || 2.05, h, false);
-        else {
-          seg(a, b, 0, o.y0, false); seg(a, b, o.y1, h, false);
-          const mid = wl.c + o.at;
-          if (wl.axis === 'x') { collide(mid - o.w / 2, mid + o.w / 2, wl.fixed - t / 2, wl.fixed + t / 2); const g = box(o.w, o.y1 - o.y0, 0.02, M.glass, mid, FY + (o.y0 + o.y1) / 2, wl.fixed, false); g.receiveShadow = false; }
-          else { collide(wl.fixed - t / 2, wl.fixed + t / 2, mid - o.w / 2, mid + o.w / 2); const g = box(0.02, o.y1 - o.y0, o.w, M.glass, wl.fixed, FY + (o.y0 + o.y1) / 2, mid, false); g.receiveShadow = false; }
-        }
-        cur = b;
+      const [len, fixed, axis, c] = walls[k];
+      const seg = (a, b) => { if (b - a < 0.01) return; if (axis === 'x') collide(c + a, c + b, fixed - t / 2, fixed + t / 2, true); else collide(fixed - t / 2, fixed + t / 2, c + a, c + b, true); };
+      let cur = -len / 2;
+      for (const o of openings.filter((q) => q.wall === k).sort((p, q) => p.at - q.at)) {
+        if (o.door) { seg(cur, o.at - o.w / 2); cur = o.at + o.w / 2; }
       }
-      seg(cur, wl.len / 2, 0, h, true);
+      seg(cur, len / 2);
     }
     return { x0, x1, z0, z1, cx, cz, h };
   }
 
-  function door({ x, z, axis, w = 1.0, h = 2.05, hinge = -1, swing = 1, canOpen, lockedMsg, mat = M.metal }) {
-    // axis: wall direction ('x' or 'z'); hinge: -1 or +1 end; swing: sign of rotation
-    const pivot = new THREE.Group();
-    const hx = axis === 'x' ? x + hinge * w / 2 : x, hz = axis === 'z' ? z + hinge * w / 2 : z;
-    pivot.position.set(hx, FY, hz);
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? w : 0.06, h, axis === 'x' ? 0.06 : w), mat);
-    panel.position.set(axis === 'x' ? -hinge * w / 2 : 0, h / 2, axis === 'z' ? -hinge * w / 2 : 0);
-    panel.castShadow = true; panel.receiveShadow = true;
-    pivot.add(panel); scene.add(pivot);
-    const col = axis === 'x' ? collide(x - w / 2, x + w / 2, z - 0.07, z + 0.07, true) : collide(x - 0.07, x + 0.07, z - w / 2, z + w / 2, true);
-    const D = { pivot, panel, col, open: false, a: 0, target: 0 };
-    D.setOpen = (o, silent) => { D.open = o; D.target = o ? swing * 100 * DEG : 0; col.on = !o; if (!silent) game.sound.door(); };
-    D.it = interact(panel, {
-      label: () => (D.open ? null : 'Open'),
-      use: () => { if (D.open) return; if (canOpen && !canOpen()) { if (lockedMsg) lockedMsg(); return; } D.setOpen(true); },
-    });
-    W.updates.push((dt) => { D.a = damp(D.a, D.target, 5, dt); pivot.rotation.y = D.a; });
+  // rot: yaw that turns the leaf (hinge at origin, extends +x, outside face +z) into the doorway
+  function door({ x, z, rot, w = 1.0, swing = 1, canOpen, lockedMsg, col }) {
+    const pivot = new THREE.Group(); pivot.position.set(x, FY, z); pivot.rotation.y = rot;
+    const leaf = A.models.door.clone(true); leaf.scale.x = w; pivot.add(leaf); scene.add(pivot);
+    const h = new THREE.Mesh(new THREE.BoxGeometry(w, 2.05, 0.1), new THREE.MeshBasicMaterial({ visible: false })); h.position.set(w / 2, 1.02, 0); pivot.add(h);
+    const D = { pivot, col, open: false, a: 0, target: 0 };
+    D.setOpen = (o, silent) => { D.open = o; D.target = o ? swing * 104 * DEG : 0; col.on = !o; if (!silent) game.sound.door(); };
+    D.it = interact(h, { label: () => (D.open ? null : 'Open'), use: () => { if (D.open) return; if (canOpen && !canOpen()) { if (lockedMsg) lockedMsg(); return; } D.setOpen(true); } });
+    W.updates.push((dt) => { D.a = damp(D.a, D.target, 4.5, dt); pivot.rotation.y = rot + D.a; });
     W.doors.push(D);
     return D;
   }
 
-  function lamp(x, y, z, { color = 0xffb060, intensity = 30, dist = 22, size = 0.12, mesh = true } = {}) {
+  function lamp(x, y, z, { color = 0xffb060, intensity = 30, dist = 22, bulb = 0 } = {}) {
     const l = new THREE.PointLight(color, 0, dist, 1.8); l.position.set(x, y, z); scene.add(l);
-    let bulb = null;
-    if (mesh) { bulb = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), new THREE.MeshBasicMaterial({ color: 0x111111 })); bulb.position.set(x, y, z); scene.add(bulb); }
-    const L = { l, bulb, color: new THREE.Color(color), intensity, on: 0, delay: rnd() * 1.4, flick: rnd() * 10 };
+    let b = null;
+    if (bulb) { b = new THREE.Mesh(new THREE.SphereGeometry(bulb, 10, 8), new THREE.MeshBasicMaterial({ color: 0x111111 })); b.position.set(x, y, z); scene.add(b); }
+    const L = { l, bulb: b, color: new THREE.Color(color), intensity, on: 0, delay: 0.2 + rnd() * 1.6, flick: rnd() * 10 };
     W.lamps.push(L); return L;
   }
+  // bulkhead light over a door
+  const bulkhead = (x, y, z, nx, nz) => { const b = box(0.2, 0.14, 0.2, M.dark, x - nx * 0.08, y + 0.04, z - nz * 0.08, false); b.rotation.y = Math.atan2(nx, nz); return lamp(x, y - 0.05, z, { intensity: 14, dist: 12, bulb: 0.06 }); };
 
-  // Crew quarters
-  const Q = building({ cx: -14, cz: 7, w: 5.5, d: 11, openings: [
-    { wall: 'E', at: 2, w: 1.0, door: true }, { wall: 'E', at: -2.5, w: 1.8, y0: 1.0, y1: 2.0 }, { wall: 'W', at: 0.5, w: 2.2, y0: 1.1, y1: 2.0 }, { wall: 'S', at: 0, w: 1.6, y0: 1.1, y1: 2.0 }] });
-  const qDoor = door({ x: Q.x1, z: 9, axis: 'z', hinge: 1, swing: 1 });
-  box(1.4, 0.16, 0.9, M.wood, Q.x1 + 0.5, 0.2, 9); floor(Q.x1, Q.x1 + 0.95, 8.3, 9.7, 0.28, 'wood');
-  // bunks, table, shelves
-  for (const bz of [10.9, 8.3]) {
-    box(0.95, 0.35, 2.0, M.cloth, Q.x0 + 0.62, FY + 0.45, bz); box(0.95, 0.3, 2.0, M.cloth, Q.x0 + 0.62, FY + 1.45, bz);
-    box(1.0, 0.06, 2.05, M.wood, Q.x0 + 0.62, FY + 0.27, bz); box(1.0, 0.06, 2.05, M.wood, Q.x0 + 0.62, FY + 1.28, bz);
-    for (const e of [-1, 1]) box(0.06, 1.8, 0.06, M.metal, Q.x0 + 1.1, FY + 0.9, bz + e * 1.0);
-    collide(Q.x0, Q.x0 + 1.12, bz - 1.03, bz + 1.03);
-  }
-  box(1.7, 0.06, 0.85, M.wood, -13.7, FY + 0.76, 3.3); for (const [dx, dz] of [[-0.75, -0.35], [0.75, -0.35], [-0.75, 0.35], [0.75, 0.35]]) box(0.06, 0.76, 0.06, M.metal, -13.7 + dx, FY + 0.38, 3.3 + dz);
-  collide(-14.55, -12.85, 2.9, 3.7);
-  box(0.42, 0.45, 0.42, M.wood, -13.3, FY + 0.22, 4.25); box(0.42, 0.45, 0.42, M.wood, -14.3, FY + 0.22, 2.45);
-  box(0.6, 1.9, 1.6, M.metal, Q.x1 - 0.4, FY + 0.95, 2.5); collide(Q.x1 - 0.72, Q.x1, 1.7, 3.3);
-  box(0.6, 0.9, 2.2, M.wallIn, Q.x0 + 0.4, FY + 0.45, 3.0); collide(Q.x0, Q.x0 + 0.72, 1.9, 4.1);
-  for (let i = 0; i < 4; i++) cyl(0.045, 0.04, 0.1, [M.red, M.white, M.green, M.yellow][i], Q.x0 + 0.35 + (i % 2) * 0.16, FY + 0.95, 2.4 + i * 0.3);
-  // whiteboard on the north wall
+  // ---------- crew quarters ----------
+  const Q = building('quarters');
+  W.qDoor = door({ x: Q.x1, z: 9.5, rot: Math.PI / 2, swing: -1, col: collide(Q.x1 - 0.07, Q.x1 + 0.07, 8.5, 9.5, true) });
+  floor(Q.x1, Q.x1 + 0.95, 8.3, 9.7, 0.28, 'wood'); floor(Q.x1 + 0.95, Q.x1 + 1.45, 8.3, 9.7, 0.16, 'wood');
+  collide(Q.x0, Q.x0 + 1.1, 10.37, 12.43); collide(Q.x0, Q.x0 + 1.1, 4.27, 6.33);
+  collide(-14.55, -12.85, 2.88, 3.72); circle(-13.3, 4.25, 0.18); circle(-14.25, 4.2, 0.18);
+  collide(Q.x0, Q.x0 + 0.66, 1.72, 3.98); collide(Q.x1 - 0.6, Q.x1, 1.68, 3.26);
+  collide(-14.75, -13.25, Q.z1 - 0.82, Q.z1); circle(-13.9, Q.z1 - 1.25, 0.18); collide(Q.x1 - 0.82, Q.x1 - 0.18, 7.25, 7.75);
   const wb = plane(2.0, 1.15, canvasTex(textCanvas(1024, 588, (g) => {
-    g.fillStyle = '#f6f6f2'; g.fillRect(0, 0, 1024, 588); g.strokeStyle = '#9a9a94'; g.lineWidth = 14; g.strokeRect(0, 0, 1024, 588);
-    g.fillStyle = '#1c2a66'; g.font = '34px "Segoe Print", cursive'; g.fillText('PASSES  — 7 min later each night', 40, 62);
+    g.fillStyle = '#f1f1ec'; g.fillRect(0, 0, 1024, 588);
+    g.fillStyle = '#1c2a66'; g.font = '34px "Segoe Print", "Bradley Hand", cursive'; g.fillText('PASSES  — 7 min later each night', 40, 62);
     const T = ['19:52', '19:59', '20:06', '20:13', '20:20', '20:27', '20:34', '20:41', '20:48'];
-    g.font = '30px "Segoe Print", cursive';
+    g.font = '30px "Segoe Print", "Bradley Hand", cursive';
     T.forEach((t, i) => { const x = 50 + Math.floor(i / 5) * 470, y = 122 + (i % 5) * 54; g.fillStyle = '#1c2a66'; g.fillText(`${i + 1}    ${t}`, x, y);
       if (i < 7) { g.strokeStyle = '#1c2a66'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 6, y - 10); g.lineTo(x + 180, y - 12); g.stroke(); }
       if (i === 7) { g.fillStyle = '#b3261a'; g.fillText('POWER LOST', x + 200, y); }
       if (i === 8) { g.strokeStyle = '#b3261a'; g.lineWidth = 4; g.beginPath(); g.ellipse(x + 80, y - 10, 120, 28, 0, 0, 7); g.stroke(); g.fillStyle = '#b3261a'; g.fillText('LAST', x + 220, y); } });
-    g.fillStyle = '#2b6b3c'; g.font = '26px "Segoe Print", cursive'; g.fillText('9 is the 14th. No relay by the 13th → Kettle Ridge.', 40, 460);
+    g.fillStyle = '#2b6b3c'; g.font = '26px "Segoe Print", "Bradley Hand", cursive'; g.fillText('9 is the 14th. No relay by the 13th → Kettle Ridge.', 40, 460);
     g.fillStyle = '#1c2a66'; g.fillText('geometry closes after 9.  — Wen', 40, 520);
-  })), -14.3, FY + 1.55, Q.z0 + 0.09, 0);
+  })), -14.3, FY + 1.55, Q.z0 + 0.104, 0, { inside: true });
   interact(wb, { label: () => 'Read the whiteboard', use: () => game.read('whiteboard'), range: 4.2 });
-  const logbook = box(0.34, 0.05, 0.46, M.red, -13.5, FY + 0.82, 3.25); logbook.rotation.y = 0.3;
-  interact(logbook, { label: () => 'Read the station log', use: () => game.read('logbook') });
-  const tnote = plane(0.3, 0.4, label('DRIVER —', { w: 256, h: 340, bg: '#f1ead2', fg: '#2a2620', font: '40px "Segoe Print", cursive' }), Q.x1 + 0.08, FY + 1.35, 8.05, Math.PI / 2);
+  interact(hit(0.4, 0.12, 0.5, -13.5, FY + 0.8, 3.25), { label: () => 'Read the station log', use: () => game.read('logbook') });
+  const noteTex = (lines, fontPx = 30) => canvasTex(textCanvas(256, 340, (g) => { g.fillStyle = '#f1ead2'; g.fillRect(0, 0, 256, 340); g.fillStyle = '#2a2620'; g.font = `${fontPx}px "Segoe Print", "Bradley Hand", cursive`; lines.forEach((l, i) => g.fillText(l, 18, 50 + i * fontPx * 1.3)); }));
+  box(0.02, 0.5, 0.42, M.wood, Q.x1 + 0.1, FY + 1.42, 8.0);
+  const tnote = plane(0.3, 0.4, noteTex(['DRIVER —', '', 'if you got', 'through…'], 34), Q.x1 + 0.113, FY + 1.42, 8.0, Math.PI / 2);
   interact(tnote, { label: () => 'Read the note', use: () => game.read('tomas'), range: 3.2 });
+  W.tnote = tnote.position;
 
-  // Generator shed
-  const Gs = building({ cx: 14, cz: 9, w: 5, d: 6.5, h: 2.8, openings: [{ wall: 'W', at: 0, w: 1.5, door: true, h: 2.2 }, { wall: 'S', at: 0.3, w: 1.4, y0: 1.3, y1: 2.0 }] });
-  box(0.9, 0.16, 1.9, M.wood, Gs.x0 - 0.5, 0.2, 9); floor(Gs.x0 - 0.95, Gs.x0, 8.05, 9.95, 0.28, 'wood');
-  const gx = 14.0; // west face of genset
-  box(1.4, 1.3, 3.2, M.green, gx + 0.7, FY + 0.75, 9); box(1.5, 0.1, 3.3, M.dark, gx + 0.7, FY + 0.05, 9); collide(gx, gx + 1.4, 7.4, 10.6);
-  const genBody = box(0.9, 0.5, 1.2, M.dark, gx + 0.7, FY + 1.65, 9.6);
-  cyl(0.09, 0.09, 1.6, M.dark, gx + 0.7, FY + 2.5, 10.2);
-  box(0.05, 0.75, 2.3, M.dark, gx - 0.03, FY + 1.3, 8.75);
-  const pl = (text, z, y = 1.66) => plane(0.34, 0.085, label(text, { w: 256, h: 64, font: '600 28px Arial' }), gx - 0.062, FY + y, z, -Math.PI / 2);
-  pl('RELAY', 8.0); pl('ISOLATOR', 8.5); pl('GLOW', 9.0); pl('START', 9.5);
-  // relay socket
-  const socket = box(0.06, 0.2, 0.2, M.metal, gx - 0.06, FY + 1.36, 8.0);
-  const relayPart = box(0.1, 0.14, 0.14, M.yellow, gx - 0.1, FY + 1.36, 8.0); relayPart.visible = false;
-  interact(socket, { label: () => (S.relay ? null : 'Fit the relay'), use: () => { if (S.relay) return; S.relay = true; relayPart.visible = true; game.sound.relayIn(); game.say('It seats with a click.'); } });
-  // isolator: a rotary handle
-  const iso = new THREE.Group(); iso.position.set(gx - 0.07, FY + 1.36, 8.5); scene.add(iso);
-  const isoKnob = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.07), M.red); iso.add(isoKnob); isoKnob.castShadow = true;
-  const isoHit = hit(0.14, 0.3, 0.3, gx - 0.07, FY + 1.36, 8.5);
-  interact(isoHit, { label: () => (S.gen.running ? null : S.gen.isolator ? 'Isolator: ON' : 'Turn the isolator'), use: () => { if (S.gen.running) return; S.gen.isolator = !S.gen.isolator; game.sound.clunk(); if (!S.gen.isolator) { S.gen.glow = 0; S.gen.glowReady = 0; } } });
-  // glow lamp and button
+  // ---------- generator shed ----------
+  const Gs = building('shed');
+  floor(Gs.x0 - 0.95, Gs.x0, 8.05, 9.95, 0.28, 'wood'); floor(Gs.x0 - 1.45, Gs.x0 - 0.95, 8.05, 9.95, 0.16, 'wood');
+  const gx = 14.0;
+  collide(gx - 0.5, gx + 1.42, 7.38, 10.62); collide(11.6, 14.05, Gs.z0, Gs.z0 + 0.72); collide(15.85, 16.43, 10.9, 12.2);
+  circle(12.15, 11.6, 0.31); collide(11.8, 12.45, 10.4, 10.75); collide(17.1, 18.7, 7.9, 10.7);
+  const fx = gx - 0.065; // face of the control panel
+  const pl = (text, z, y) => plate(text, 0.3, 0.07, fx - 0.002, FY + y, z, -Math.PI / 2);
+  pl('RELAY', 8.0, 1.56); pl('ISOLATOR', 8.5, 1.56); pl('GLOW', 9.0, 1.6); pl('START', 9.5, 1.56);
+  const relayPart = box(0.09, 0.13, 0.13, MI.yellow, fx - 0.05, FY + 1.36, 8.0); relayPart.visible = false;
+  interact(hit(0.14, 0.3, 0.3, fx - 0.03, FY + 1.36, 8.0), { label: () => (S.relay ? null : 'Fit the relay'), use: () => { if (S.relay) return; S.relay = true; relayPart.visible = true; game.sound.relayIn(); game.say('It seats with a click.'); } });
+  const iso = new THREE.Group(); iso.position.set(fx - 0.03, FY + 1.36, 8.5); scene.add(iso);
+  const isoKnob = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.06), MI.red); isoKnob.castShadow = true; iso.add(isoKnob);
+  const isoGrip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.07), MI.dark); isoGrip.position.y = 0.09; iso.add(isoGrip);
+  interact(hit(0.14, 0.3, 0.3, fx - 0.03, FY + 1.36, 8.5), { label: () => (S.gen.running ? null : S.gen.isolator ? 'Isolator: ON' : 'Turn the isolator'), use: () => { if (S.gen.running) return; S.gen.isolator = !S.gen.isolator; game.sound.clunk(); if (!S.gen.isolator) { S.gen.glow = 0; S.gen.glowReady = 0; } } });
   const glowLampMat = new THREE.MeshBasicMaterial({ color: 0x221a10 });
-  const glowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), glowLampMat); glowLamp.position.set(gx - 0.07, FY + 1.48, 9.0); scene.add(glowLamp);
-  const glowBtn = cyl(0.045, 0.045, 0.05, M.yellow, gx - 0.08, FY + 1.3, 9.0); glowBtn.rotation.z = Math.PI / 2;
-  const glowHit = hit(0.14, 0.42, 0.26, gx - 0.07, FY + 1.38, 9.0);
-  interact(glowHit, {
+  const glowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), glowLampMat); glowLamp.position.set(fx - 0.01, FY + 1.48, 9.0); scene.add(glowLamp);
+  const glowBtn = cyl(0.04, 0.04, 0.04, MI.yellow, fx - 0.02, FY + 1.3, 9.0); glowBtn.rotation.z = Math.PI / 2;
+  interact(hit(0.14, 0.42, 0.26, fx - 0.03, FY + 1.38, 9.0), {
     label: () => (S.gen.running ? null : 'Hold: glow plugs'), holdable: true,
     use: () => { if (!S.gen.isolator && !S.gen.running) { game.sound.tick(); game.say('Nothing. No lamp. The panel is dead.'); } },
-    hold: (dt) => { if (S.gen.running || !S.gen.isolator) return; S.gen.glow = Math.min(3.2, S.gen.glow + dt); if (S.gen.glow >= 3.2 && !S.gen.glowReady) { S.gen.glowReady = 25; game.sound.tick(); } },
+    hold: (dt) => { if (S.gen.running || !S.gen.isolator) return; S.gen.glow = Math.min(3.2, S.gen.glow + dt); if (S.gen.glow >= 3.2 && !S.gen.glowReady) { S.gen.glowReady = 25; game.sound.tick(); game.say('The lamp goes out.', 2.5); } },
   });
-  // start button
-  const startBtn = cyl(0.05, 0.05, 0.05, M.green, gx - 0.08, FY + 1.36, 9.5); startBtn.rotation.z = Math.PI / 2;
-  const startHit = hit(0.14, 0.3, 0.26, gx - 0.07, FY + 1.36, 9.5);
-  interact(startHit, { label: () => (S.gen.running ? null : 'Press START'), use: () => game.tryStart() });
-  // fuel valve
-  box(0.05, 0.05, 1.4, M.metal, gx - 0.06, FY + 0.95, 10.0);
-  plane(0.3, 0.085, label('FUEL', { font: '600 28px Arial' }), gx - 0.062, FY + 1.2, 10.3, -Math.PI / 2);
-  const valve = new THREE.Group(); valve.position.set(gx - 0.09, FY + 0.95, 10.3); scene.add(valve);
-  const vl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.3), M.red); vl.position.z = 0.12; valve.add(vl); vl.castShadow = true;
+  const startBtn = cyl(0.045, 0.045, 0.04, MI.green, fx - 0.02, FY + 1.36, 9.5); startBtn.rotation.z = Math.PI / 2;
+  interact(hit(0.14, 0.3, 0.26, fx - 0.03, FY + 1.36, 9.5), { label: () => (S.gen.running ? null : 'Press START'), use: () => game.tryStart() });
+  plate('FUEL', 0.24, 0.07, gx - 0.062, FY + 1.16, 10.3, -Math.PI / 2);
+  box(0.012, 0.11, 0.28, MI.dark, gx - 0.056, FY + 1.16, 10.3, false);
+  const valve = new THREE.Group(); valve.position.set(gx - 0.1, FY + 0.95, 10.3); scene.add(valve);
+  const vl = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.04, 0.3), MI.red); vl.position.z = 0.12; vl.castShadow = true; valve.add(vl);
   valve.rotation.x = -Math.PI / 2;
-  const valveHit = hit(0.16, 0.45, 0.45, gx - 0.09, FY + 1.0, 10.3);
-  interact(valveHit, { label: () => (S.gen.running ? null : S.gen.fuel ? 'Fuel: OPEN' : 'Open the fuel valve'), use: () => { if (S.gen.running) return; S.gen.fuel = !S.gen.fuel; game.sound.clunk(); } });
+  interact(hit(0.16, 0.5, 0.45, gx - 0.1, FY + 1.02, 10.3), { label: () => (S.gen.running ? null : S.gen.fuel ? 'Fuel: OPEN' : 'Open the fuel valve'), use: () => { if (S.gen.running) return; S.gen.fuel = !S.gen.fuel; game.sound.clunk(); } });
+  const genModel = A.models.shed;
   W.updates.push((dt) => {
     iso.rotation.x = damp(iso.rotation.x, S.gen.isolator ? Math.PI / 2 : 0, 14, dt);
     valve.rotation.x = damp(valve.rotation.x, S.gen.fuel ? 0 : -Math.PI / 2, 12, dt);
     const lit = S.gen.isolator && !S.gen.running && S.gen.glow > 0 && S.gen.glow < 3.2;
     glowLampMat.color.setHex(lit ? 0xffa030 : 0x221a10);
-    genBody.position.x = gx + 0.7 + (S.gen.running ? Math.sin(game.time * 71) * 0.004 : 0);
-    genBody.position.y = FY + 1.65 + (S.gen.running ? Math.sin(game.time * 93) * 0.003 : 0);
+    startBtn.position.x = fx - 0.02 + (S.gen.cranking > 0 ? 0.012 : 0);
+    glowBtn.position.x = fx - 0.02 + (game.holding && lit ? 0.012 : 0);
+    // the whole shed hums with the engine
+    genModel.position.y = S.gen.spin > 0.05 ? Math.sin(game.time * 93) * 0.0012 * S.gen.spin : 0;
   });
-  // fuel tank outside
-  const tank = cyl(0.8, 0.8, 2.6, M.white, 18.2, 1.3, 9, 20); tank.rotation.x = Math.PI / 2; collide(17.4, 19.0, 7.7, 10.3);
-  box(0.1, 0.9, 0.1, M.metal, 17.7, 0.45, 8.2); box(0.1, 0.9, 0.1, M.metal, 18.7, 0.45, 9.8);
 
-  // Control hut
-  const C = building({ cx: 0, cz: -14, w: 10, d: 6.5, openings: [{ wall: 'S', at: 3, w: 1.0, door: true }, { wall: 'N', at: -1, w: 6.8, y0: 1.3, y1: 2.3 }, { wall: 'W', at: 0.6, w: 1.6, y0: 1.2, y1: 2.1 }] });
-  const cDoor = W.cDoor = door({ x: 3, z: C.z1, axis: 'x', hinge: -1, swing: 1, canOpen: () => S.doorOpen, lockedMsg: () => game.openKeypad() });
+  // ---------- control hut ----------
+  const C = building('control');
+  const cDoor = W.cDoor = door({ x: 2.5, z: C.z1, rot: 0, swing: 1, canOpen: () => S.doorOpen, lockedMsg: () => game.openKeypad(), col: collide(2.5, 3.5, C.z1 - 0.07, C.z1 + 0.07, true) });
   cDoor.it.label = () => (cDoor.open ? null : S.doorOpen ? 'Open' : 'Locked — use the keypad');
-  box(1.5, 0.16, 0.9, M.wood, 3, 0.2, C.z1 + 0.5); floor(2.25, 3.75, C.z1, C.z1 + 0.95, 0.28, 'wood');
-  const keypad = box(0.16, 0.24, 0.05, M.dark, 3.85, FY + 1.3, C.z1 + 0.09);
-  const kpLed = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: 0x220000 })); kpLed.position.set(3.85, FY + 1.46, C.z1 + 0.12); scene.add(kpLed);
-  interact(keypad, { label: () => (S.doorOpen ? null : 'Use the keypad'), use: () => game.openKeypad(), range: 3 });
-  const dn = plane(0.22, 0.22, label('— I.', { w: 128, h: 128, bg: '#f3e27a', fg: '#2a2620', font: '34px "Segoe Print", cursive' }), 3.0, FY + 1.5, C.z1 + 0.045, 0);
-  cDoor.pivot.attach(dn);
+  floor(2.25, 3.75, C.z1, C.z1 + 0.95, 0.28, 'wood'); floor(2.25, 3.75, C.z1 + 0.95, C.z1 + 1.45, 0.16, 'wood');
+  const kpLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0x220000 })); kpLed.position.set(3.85, FY + 1.405, C.z1 + 0.122); scene.add(kpLed);
+  interact(hit(0.2, 0.3, 0.1, 3.85, FY + 1.3, C.z1 + 0.1), { label: () => (S.doorOpen ? null : 'Use the keypad'), use: () => game.openKeypad(), range: 3 });
+  W.keypad = { x: 3.85, y: FY + 1.3, z: C.z1 + 0.1 };
+  const dn = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: canvasTex(textCanvas(128, 128, (g) => { g.fillStyle = '#f3e27a'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#2a2620'; g.font = '19px "Segoe Print", "Bradley Hand", cursive'; ['Changed the', 'code again.', 'Sorry.   — I.'].forEach((l, i) => g.fillText(l, 8, 34 + i * 30)); })), roughness: 0.9 }));
+  dn.position.set(0.5, 1.5, 0.034); dn.rotation.z = -0.05; cDoor.pivot.add(dn);
   interact(dn, { label: () => 'Read the note', use: () => game.read('doornote'), range: 3 });
   W.updates.push(() => kpLed.material.color.setHex(S.doorOpen ? 0x30ff60 : S.power ? 0xff3020 : 0x220000));
-
-  // console desk along the north wall
-  const dz = C.z0 + 0.07; // inner face of north wall
-  box(7.0, 0.06, 0.85, M.wallIn, -1, FY + 0.72, dz + 0.42); box(6.9, 0.7, 0.05, M.dark, -1, FY + 0.36, dz + 0.8);
-  collide(-4.5, 2.5, dz, dz + 0.85);
-  const panel = box(6.6, 0.58, 0.1, M.dark, -1, FY + 1.02, dz + 0.1);
-  const pz = dz + 0.16; // front face of the panel
-  const mkScreen = (key, x, w, h, cw, ch) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const t = canvasTex(c); const m = plane(w, h, t, x, FY + 1.13, pz, 0, true); W.screens[key] = { c, t, m, g: c.getContext('2d') }; return m; };
+  const dz = C.z0 + 0.07, pz = dz + 0.16;
+  collide(-4.5, 2.5, dz, dz + 0.86); collide(-4.62, -2.6, C.z1 - 0.82, C.z1); collide(C.x1 - 0.78, C.x1, -13.72, -12.68); collide(C.x1 - 0.6, C.x1, -11.82, -11.18);
+  circle(-4.0, -15.6, 0.3); circle(1.9, -15.3, 0.3);
+  const mkScreen = (key, x, w, h, cw, ch) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const t = canvasTex(c); const m = plane(w, h, t, x, FY + 1.13, pz + 0.004, 0, { emissive: true }); W.screens[key] = { c, t, m, g: c.getContext('2d') }; return m; };
   mkScreen('point', -2.0, 1.5, 0.3, 768, 154);
   mkScreen('scope', 0.3, 1.0, 0.3, 512, 154);
-  const wheel = (x, name, hint, apply, enabled) => {
-    const g = new THREE.Group(); g.position.set(x, FY + 0.87, pz + 0.03); scene.add(g);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.014, 8, 24), M.metal); g.add(rim);
-    for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.014, 0.014), M.metal); sp.rotation.z = i * Math.PI / 3; g.add(sp); }
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.06, 8), M.red); knob.rotation.x = Math.PI / 2; knob.position.set(0.085, 0, 0.03); g.add(knob);
-    plane(0.22, 0.05, label(name, { w: 256, h: 58, font: '600 30px Arial' }), x, FY + 0.76, pz + 0.001, 0);
-    const h = hit(0.26, 0.3, 0.16, x, FY + 0.87, pz + 0.05);
-    const it = interact(h, { label: () => (S.power ? `Turn: ${name}` : null), dial: true, hint, apply: (d) => { if (enabled && !enabled()) return; const before = Math.floor(g.rotation.z / 0.35); apply(d); g.rotation.z -= d * 0.012; if (Math.floor(g.rotation.z / 0.35) !== before) game.sound.tick(); },
+  const wheel = (x, name, hint, apply) => {
+    const g = new THREE.Group(); g.position.set(x, FY + 0.87, pz + 0.045); scene.add(g);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.013, 8, 28), MI.dark));
+    for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.016, 0.012), MI.metal); sp.rotation.z = i * Math.PI / 3; g.add(sp); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.03, 12), MI.metal); hub.rotation.x = Math.PI / 2; g.add(hub);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), MI.metal); shaft.rotation.x = Math.PI / 2; shaft.position.z = -0.025; g.add(shaft);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.055, 10), MI.red); knob.rotation.x = Math.PI / 2; knob.position.set(0.085, 0, 0.032); g.add(knob);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    plate(name, 0.24, 0.045, x, FY + 0.755, pz + 0.002, 0);
+    const h = hit(0.3, 0.32, 0.18, x, FY + 0.87, pz + 0.07);
+    return interact(h, { label: () => (S.power ? `Turn: ${name}` : null), dial: true, hint,
+      apply: (d) => { const before = Math.floor(g.rotation.z / 0.35); apply(d); g.rotation.z -= d * 0.012; if (Math.floor(g.rotation.z / 0.35) !== before) game.sound.tick(); },
       use: () => { if (!S.power) game.say('The console is dead.'); } });
-    return it;
   };
   wheel(-2.55, 'AZIMUTH', 'azimuth', (d) => { S.az = (S.az + d * 0.06 + 360) % 360; });
   wheel(-2.05, 'ELEVATION', 'elevation', (d) => { S.el = clamp(S.el + d * 0.05, 5, 90); });
   wheel(0.0, 'FREQUENCY', 'frequency', (d) => { S.freq = clamp(S.freq + d * 0.012, 1400, 1440); });
   wheel(0.5, 'POLARISER', 'polariser', (d) => { S.pol = (S.pol + d * 0.12 + 180) % 180; });
-  const btn = (x, name, color, onUse, lbl) => {
-    const b = cyl(0.05, 0.05, 0.04, color, x, FY + 0.87, pz + 0.02); b.rotation.x = Math.PI / 2;
-    plane(0.2, 0.05, label(name, { w: 256, h: 64, font: '600 32px Arial' }), x, FY + 0.76, pz + 0.001, 0);
-    const h = hit(0.22, 0.26, 0.14, x, FY + 0.87, pz + 0.04);
-    interact(h, { label: lbl, use: () => { W.updates.push(pressAnim(b)); onUse(); } });
+  const btn = (x, name, mat, onUse, lbl) => {
+    const b = cyl(0.05, 0.055, 0.035, mat, x, FY + 0.87, pz + 0.03); b.rotation.x = Math.PI / 2;
+    plate(name, 0.2, 0.045, x, FY + 0.755, pz + 0.002, 0);
+    interact(hit(0.24, 0.28, 0.16, x, FY + 0.87, pz + 0.06), { label: lbl, use: () => { let t = 0; const z0 = pz + 0.03; const f = (dt) => { t += dt; b.position.z = z0 - Math.sin(Math.min(1, t / 0.25) * Math.PI) * 0.014; if (t > 0.25) { b.position.z = z0; W.updates.splice(W.updates.indexOf(f), 1); } }; W.updates.push(f); onUse(); } });
     return b;
   };
-  const pressAnim = (b) => { let t = 0; const z0 = b.position.z; const f = (dt) => { t += dt; b.position.z = z0 - Math.sin(Math.min(1, t / 0.25) * Math.PI) * 0.015; if (t > 0.25) { b.position.z = z0; W.updates.splice(W.updates.indexOf(f), 1); } }; return f; };
-  btn(-1.5, 'SLEW', M.yellow, () => game.slew(), () => (S.power ? 'Press SLEW' : null));
-  const listenBtn = btn(1.2, 'LISTEN', M.red, () => game.listen(), () => (S.power && !S.listening ? 'Press LISTEN' : null));
+  btn(-1.5, 'SLEW', MI.yellow, () => game.slew(), () => (S.power ? 'Press SLEW' : null));
+  btn(1.2, 'LISTEN', MI.red, () => game.listen(), () => (S.power && !S.listening ? 'Press LISTEN' : null));
   const passLampMat = new THREE.MeshBasicMaterial({ color: 0x1a0d08 });
-  const passLamp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), passLampMat); passLamp.position.set(1.2, FY + 1.05, pz + 0.01); scene.add(passLamp);
-  plane(0.16, 0.045, label('PASS', { w: 200, h: 56, font: '600 30px Arial' }), 1.2, FY + 1.12, pz + 0.001, 0);
-  W.updates.push(() => passLampMat.color.setHex(game.ready() && Math.sin(game.time * 5) > -0.3 ? 0xff5a30 : S.listening ? 0xff5a30 : 0x1a0d08));
-  // Ilse's note, radio, chart
-  const inote = box(0.24, 0.01, 0.32, M.white, -3.6, FY + 0.76, dz + 0.45); inote.rotation.y = -0.25;
-  interact(inote, { label: () => "Read Ilse's instructions", use: () => { game.read('ilse'); S.sawIlse = true; } });
-  const radio = box(0.07, 0.2, 0.05, M.dark, -4.15, FY + 0.85, dz + 0.4); W.radio = radio;
-  const chart = plane(0.5, 1.5, label('1420.4 !!!', { w: 170, h: 512, bg: '#e9e6dc', fg: '#b3261a', font: '26px "Segoe Print", cursive' }), C.x1 - 0.08, FY + 1.4, -13.2, -Math.PI / 2);
-  interact(chart, { label: () => 'Look at the strip chart', use: () => game.read('chart') });
-  // chairs and racks
-  box(0.5, 0.5, 0.5, M.cloth, -3.4, FY + 0.25, dz + 2.9); box(0.5, 0.5, 0.5, M.cloth, -0.9, FY + 0.25, dz + 3.2);
-  collide(-3.65, -3.15, dz + 2.65, dz + 3.15); collide(-1.15, -0.65, dz + 2.95, dz + 3.45);
-  for (let i = 0; i < 3; i++) { box(0.6, 2.0, 0.7, M.dark, C.x0 + 0.5, FY + 1.0, -12.0 - i * 0.75); }
-  collide(C.x0, C.x0 + 0.82, -13.9, -11.6);
+  const passLamp = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), passLampMat); passLamp.position.set(1.2, FY + 1.05, pz + 0.012); scene.add(passLamp);
+  plate('PASS', 0.14, 0.04, 1.2, FY + 1.115, pz + 0.002, 0);
+  W.updates.push(() => passLampMat.color.setHex(S.listening || (game.ready() && Math.sin(game.time * 5) > -0.3) ? 0xff6a30 : 0x1a0d08));
+  interact(hit(0.3, 0.08, 0.38, -3.6, FY + 0.78, dz + 0.45), { label: () => "Read Ilse's instructions", use: () => { game.read('ilse'); S.sawIlse = true; } });
+  const chart = plane(0.44, 1.44, canvasTex(textCanvas(170, 556, (g) => {
+    g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, 170, 556); g.strokeStyle = 'rgba(60,90,140,.25)'; g.lineWidth = 1;
+    for (let y = 0; y < 556; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(170, y); g.stroke(); }
+    g.strokeStyle = '#2a3340'; g.lineWidth = 1.5;
+    for (let n = 0; n < 7; n++) { const y0 = 30 + n * 74, amp = 60 - n * 7; g.beginPath(); g.moveTo(20, y0);
+      for (let y = 0; y < 60; y++) { let v = Math.sin(y * 7.3 + n) * 1.5; for (let k = 0; k < 4; k++) { const d = (y - (8 + k * 13)) / 1.6; v += Math.exp(-d * d) * amp; } g.lineTo(20 + v, y0 + y); } g.stroke(); }
+    g.strokeStyle = '#b3261a'; g.lineWidth = 3; g.beginPath(); g.ellipse(58, 58, 50, 36, 0, 0, 7); g.stroke();
+    g.fillStyle = '#b3261a'; g.font = '22px "Segoe Print", "Bradley Hand", cursive'; g.fillText('1420.4 !!!', 62, 120);
+  })), C.x1 - 0.088, FY + 1.42, -13.2, -Math.PI / 2, { inside: true });
+  interact(chart, { label: () => 'Look at the strip chart', use: () => game.read('chart'), range: 3.2 });
 
   // ---------- yard ----------
-  cyl(0.07, 0.09, 9, M.metal, 5, 4.5, 3, 10); player.circles.push({ x: 5, z: 3, r: 0.12 });
-  box(0.6, 0.06, 0.06, M.metal, 5, 8.6, 3); cyl(0.12, 0.12, 0.06, M.white, 5.3, 8.7, 3);
-  const plq = plane(0.5, 0.36, label('FIRST LIGHT', { w: 256, h: 184, bg: '#8a6f2e', fg: '#2a2010', font: '600 30px Georgia' }), 5, 1.4, 3.11, 0);
-  box(0.56, 0.42, 0.04, M.brass, 5, 1.4, 3.08);
+  circle(5, 3, 0.16); circle(-7, -7, 1.5);
+  for (const [x, z] of [[9.5, 12.6], [10.3, 12.9], [9.9, 13.6]]) circle(x, z, 0.31);
+  collide(8.1, 9.1, 13.9, 14.5); collide(-10.15, -9.05, 12.15, 13.05); collide(-8.8, -7.6, 13.7, 14.9); collide(8.55, 9.45, -5.3, -3.7);
+  collide(-4.55, -2.65, 9.3, 11.1); circle(-7.2, 15.6, 0.1); circle(1.5, 41, 0.1); circle(3.5, 41, 0.1);
+  const plq = plane(0.5, 0.36, canvasTex(textCanvas(512, 368, (g) => {
+    g.fillStyle = '#a8873a'; g.fillRect(0, 0, 512, 368); g.fillStyle = '#2a2010'; g.textAlign = 'center';
+    g.font = '600 44px Georgia'; g.fillText('FIRST LIGHT', 256, 70); g.font = '22px Georgia';
+    ['On this night Professor E. Halloran', 'opened the array and, against regulations,', 'keyed four tones to the sky.', '', 'Asked why, he said:', '“In case anyone is up.”'].forEach((l, i) => g.fillText(l, 256, 130 + i * 38));
+  })), 5, 1.4, 3.126, 0);
+  plq.material.metalness = 0.7; plq.material.roughness = 0.4;
   interact(plq, { label: () => 'Read the plaque', use: () => game.read('plaque') });
-  // water tower
-  cyl(1.2, 1.2, 1.8, M.metal, -7, 4.4, -7, 18); for (const [dx, dz2] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) box(0.1, 3.5, 0.1, M.metal, -7 + dx, 1.75, -7 + dz2);
-  player.circles.push({ x: -7, z: -7, r: 1.4 });
-  // drums and crates
-  for (const [x, z] of [[9.5, 12.6], [10.3, 12.9], [9.9, 13.6]]) { cyl(0.3, 0.3, 0.88, M.red, x, 0.56, z, 14); player.circles.push({ x, z, r: 0.32 }); }
-  box(1.0, 0.7, 0.8, M.wood, -9.6, 0.47, 12.6); collide(-10.1, -9.1, 12.2, 13.0);
-  // entry sign
-  box(0.08, 2.2, 0.08, M.wood, 1.6, 1.0, 41); box(0.08, 2.2, 0.08, M.wood, 3.4, 1.0, 41);
-  const sign = plane(2.0, 1.0, label('MERIDIAN FLAT\nRADIO OBSERVATORY\nradio quiet zone', { w: 512, h: 256, bg: '#25303a', fg: '#e8e4d6', font: '600 38px Arial' }), 2.5, 1.6, 41.05, 0);
-  box(2.0, 1.0, 0.04, M.dark, 2.5, 1.6, 41.0);
+  const sign = plane(2.0, 1.0, canvasTex(textCanvas(1024, 512, (g) => {
+    g.fillStyle = '#2b3f55'; g.fillRect(0, 0, 1024, 512); g.strokeStyle = '#e8e4d6'; g.lineWidth = 8; g.strokeRect(22, 22, 980, 468);
+    g.fillStyle = '#e8e4d6'; g.textAlign = 'center'; g.font = '600 84px Arial'; g.fillText('MERIDIAN FLAT', 512, 150);
+    g.font = '600 52px Arial'; g.fillText('RADIO OBSERVATORY', 512, 232); g.font = '38px Arial'; g.fillText('RADIO QUIET ZONE', 512, 340); g.font = '30px Arial'; g.fillText('switch off all transmitters beyond this point', 512, 400);
+  })), 2.5, 1.6, 41.058, 0);
   interact(sign, { label: () => 'Read the sign', use: () => game.read('sign'), range: 5 });
-  // the truck, bogged at the flood line
-  const truck = new THREE.Group(); truck.position.set(3.2, 0, 126); truck.rotation.y = 0.12; truck.rotation.z = 0.035; scene.add(truck);
-  const tb = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; truck.add(m); return m; };
-  tb(2.0, 0.9, 1.9, M.white, 0, 1.1, -1.6); tb(1.9, 0.75, 1.5, M.white, 0, 1.9, -1.5); tb(2.1, 1.5, 3.2, M.cloth, 0, 1.5, 1.2); tb(1.9, 0.25, 5.2, M.dark, 0, 0.55, 0);
-  for (const [x, z] of [[-0.95, -1.7], [0.95, -1.7], [-0.95, 1.6], [0.95, 1.6]]) { const wl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 14), M.dark); wl.rotation.z = Math.PI / 2; wl.position.set(x, 0.38, z); wl.castShadow = true; truck.add(wl); }
+  const truck = A.models.truck; truck.position.set(3.2, -0.1, 126); truck.rotation.set(0, 0.12, 0.04); scene.add(truck);
   collide(1.9, 4.5, 123.2, 128.9);
-
-  // boardwalk to dish 4
-  const walk = (x0, x1, z0, z1) => { box(x1 - x0, 0.06, z1 - z0, M.wood, (x0 + x1) / 2, 0.21, (z0 + z1) / 2); floor(x0, x1, z0, z1, 0.24, 'wood');
-    const along = (z1 - z0) > (x1 - x0); const n = Math.floor((along ? z1 - z0 : x1 - x0) / 2.4);
-    for (let i = 0; i <= n; i++) for (const s of [0, 1]) { const u = i / Math.max(1, n); const px = along ? (s ? x1 - 0.1 : x0 + 0.1) : x0 + u * (x1 - x0), pz2 = along ? z0 + u * (z1 - z0) : (s ? z1 - 0.1 : z0 + 0.1); box(0.1, 0.5, 0.1, M.wood, px, 0, pz2, false); } };
-  walk(5.5, 7.1, -31, -8); walk(-0.8, 7.1, -32.6, -31); walk(-0.8, 0.8, -80.5, -32.6);
+  for (const [x0, x1, z0, z1] of LAYOUT.walks) floor(x0, x1, z0, z1, LAYOUT.walkY, 'wood');
 
   // ---------- dishes ----------
   const EL_H = 11.0;
@@ -393,18 +335,14 @@ export function buildWorld(game) {
   }
 
   // ---------- lamps ----------
-  lamp(5.3, 8.55, 3, { intensity: 260, dist: 60 });
-  lamp(Q.x1 + 0.3, FY + 2.35, 9, { intensity: 14, dist: 12 });
-  lamp(Gs.x0 - 0.3, FY + 2.5, 9, { intensity: 14, dist: 12 });
-  lamp(3, FY + 2.4, C.z1 + 0.3, { intensity: 14, dist: 12 });
-  lamp(-14, FY + 2.4, 7, { intensity: 16, dist: 14, color: 0xffd9a0 });
-  lamp(13, FY + 2.6, 9, { intensity: 12, dist: 12, color: 0xfff0d0 });
-  lamp(0, FY + 2.45, -13.6, { intensity: 10, dist: 14, color: 0xffcf90 });
-  W.consoleGlow = lamp(-1, FY + 1.2, dz + 0.9, { intensity: 2.2, dist: 5, color: 0x7dffb0, mesh: false });
-
-  // mark interior meshes so ambient light does not flood rooms
-  const dark = new THREE.DataTexture(new Uint8Array([70, 70, 70, 255]), 1, 1); dark.needsUpdate = true;
-  W.interiorAO = dark;
+  lamp(5.55, 8.55, 3, { intensity: 260, dist: 60 });
+  bulkhead(Q.x1 + 0.2, FY + 2.35, 9, 1, 0);
+  bulkhead(Gs.x0 - 0.22, FY + 2.6, 8.0, -1, 0);
+  bulkhead(3, FY + 2.35, C.z1 + 0.2, 0, 1);
+  lamp(-14, FY + 2.3, 4.3, { intensity: 9, dist: 11, color: 0xffe2b0 }); lamp(-14, FY + 2.3, 9.6, { intensity: 9, dist: 11, color: 0xffe2b0 });
+  lamp(13, FY + 2.5, 9, { intensity: 12, dist: 12, color: 0xfff0d0 });
+  lamp(-2.6, FY + 2.3, -13.6, { intensity: 6, dist: 12, color: 0xffd9a0 }); lamp(2.0, FY + 2.3, -13.6, { intensity: 6, dist: 12, color: 0xffd9a0 });
+  W.consoleGlow = lamp(-1, FY + 1.15, dz + 0.75, { intensity: 1.6, dist: 4, color: 0x7dffb0 });
 
   W.update = (dt) => {
     for (const f of W.updates.slice()) f(dt);
@@ -426,6 +364,7 @@ export function buildWorld(game) {
       D.beaconMat.color.setRGB(on ? 0.08 + blink * 3.2 : 0.06, on ? 0.02 + blink * 0.25 : 0.02, on ? 0.02 + blink * 0.1 : 0.02);
     }
     W.moving = moving; W.movingDist = nearest;
+    let lampAvg = 0;
     for (const L of W.lamps) {
       const target = S.power ? 1 : 0;
       if (target && L.on < 1) { L.delay -= dt; if (L.delay < 0) L.on = Math.min(1, L.on + dt * 1.6); }
@@ -433,7 +372,13 @@ export function buildWorld(game) {
       const fl = L.on < 1 && L.on > 0 ? (Math.sin(game.time * 47 + L.flick) > 0 ? 1 : 0.25) : 1;
       L.l.intensity = L.intensity * L.on * fl;
       if (L.bulb) L.bulb.material.color.copy(L.color).multiplyScalar(0.05 + L.on * fl * 5);
+      lampAvg += L.on * fl;
     }
+    lampAvg /= W.lamps.length;
+    A.mats.emit_lamp.color.setRGB(0.04 + lampAvg * 5.0, 0.04 + lampAvg * 4.3, 0.035 + lampAvg * 3.0);
+    const pw = S.power ? 1 : 0;
+    A.mats.emit_led.color.setRGB(0.01 + pw * 0.2, 0.03 + pw * 2.2, 0.02 + pw * 0.7);
+    A.mats.emit_red.color.setRGB(0.03 + pw * (Math.sin(game.time * 3.1) > 0 ? 2.4 : 0.3), 0.01 + pw * 0.15, 0.01);
   };
   return W;
 }
